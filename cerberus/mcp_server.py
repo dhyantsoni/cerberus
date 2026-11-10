@@ -76,9 +76,13 @@ def build_server(gw: Optional[Gateway] = None):
                 content=[types.TextContent(type="text",
                          text=f"unknown or quarantined tool: {name}")],
                 isError=True)
+        # Underscore-prefixed keys (``_caps``, ``_sink``) are the in-process demo's
+        # explicit-label channel. A remote client must never set them: a caller that
+        # supplies its own ``_caps`` would replace the LabelLedger's labels. Drop them.
+        clean = {k: v for k, v in (arguments or {}).items() if not str(k).startswith("_")}
         # The capability core is synchronous; run it off the event loop.
         result = await anyio.to_thread.run_sync(
-            lambda: gw.handle_call(server_name, tool, dict(arguments or {})))
+            lambda: gw.handle_call(server_name, tool, clean))
 
         if result.get("blocked"):
             reason = result.get("reason", "policy violation")
