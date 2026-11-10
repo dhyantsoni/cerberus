@@ -7,7 +7,13 @@ import pytest
 pytest.importorskip("mcp")
 
 import anyio  # noqa: E402
-from mcp.shared.memory import create_connected_server_and_client_session as connect  # noqa: E402
+try:  # mcp 2.x dropped this helper and the decorator-style lowlevel Server API
+    from mcp.shared.memory import (  # noqa: E402
+        create_connected_server_and_client_session as connect,
+    )
+except ImportError:
+    pytest.skip("installed mcp is not 1.x (pyproject pins mcp>=1.2,<2)",
+                allow_module_level=True)
 
 from cerberus.mcp_server import build_server
 from host.agent import build_gateway

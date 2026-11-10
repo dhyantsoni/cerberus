@@ -19,8 +19,8 @@ untrusted influence ∧ external egress — fail-closed, with a tamper-evident s
 receipt for every decision.
 
 The **core is real and green** (lattice, tracer, sentinel, warden, gateway, receipt
-chain, LabelLedger, tests). Four runtime pieces and the dashboard are stubs/thin —
-those are the parallel workstreams below. Each owns a **disjoint file set** so two
+chain, LabelLedger, tests). The status of each workstream is in the honesty table
+below. Each owns a **disjoint file set** so two
 people (two Claudes) build simultaneously on `master` without colliding.
 
 ---
@@ -99,13 +99,13 @@ ledger records `value → Capability` per tool result and reconstructs an incomi
 | Scripted host demo (OFF→leak, ON→block) | ✅ real | `host/agent.py` |
 | `cerberus-verify` chain auditor | ✅ real, tested | `cerberus/cli.py` |
 | pytest suite + packaging | ✅ green | `tests/`, `pyproject.toml` |
-| Real MCP transport (stdio/HTTP) | ⛏️ stub | **WS-A** |
-| LLM host loop (Anthropic + Ollama) | ⛏️ stub | **WS-B** |
+| Real MCP transport (stdio server + external-attach client) | ✅ real, tested (needs `mcp>=1.2,<2`) | **WS-A** — `cerberus/mcp_*.py` |
+| LLM host loop (Anthropic + Ollama) | ⛏️ not started | **WS-B** |
 | AgentDojo eval harness | ⛏️ stub (canned print) | **WS-C** |
 | Red-team adversary loop | ⛏️ stub (hardcoded BLOCK) | **WS-D** |
-| SIEM / audit-observability layer | ⛏️ not started | **WS-E** |
-| Polished web frontend | ⛏️ thin (SSE only) | **WS-F** |
-| Tests / CI / docs polish | ⛏️ partial | **WS-G** |
+| SIEM / audit-observability layer | ✅ real, tested | **WS-E** — `siem/` |
+| Web dashboard (live DAG, controls, replay) | ✅ real, backend tested | **WS-F** — `dashboard/` |
+| Tests / CI / docs | ✅ suite green locally; CI workflow present | **WS-G** |
 
 ---
 
