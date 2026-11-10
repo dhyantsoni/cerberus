@@ -20,7 +20,7 @@ receipt for every decision.
 
 The **core is real and green** (lattice, tracer, sentinel, warden, gateway, receipt
 chain, LabelLedger, tests). The status of each workstream is in the honesty table
-below. Each owns a **disjoint file set** so two
+below. One workstream is still a stub: **WS-D** (the red-team adversary loop). Each owns a **disjoint file set** so two
 people (two Claudes) build simultaneously on `master` without colliding.
 
 ---
@@ -100,8 +100,8 @@ ledger records `value → Capability` per tool result and reconstructs an incomi
 | `cerberus-verify` chain auditor | ✅ real, tested | `cerberus/cli.py` |
 | pytest suite + packaging | ✅ green | `tests/`, `pyproject.toml` |
 | Real MCP transport (stdio server + external-attach client) | ✅ real, tested (needs `mcp>=1.2,<2`) | **WS-A** — `cerberus/mcp_*.py` |
-| LLM host loop (Anthropic + Ollama) | ⛏️ not started | **WS-B** |
-| AgentDojo eval harness | ⛏️ stub (canned print) | **WS-C** |
+| LLM host loop (Anthropic + Ollama) | 🟡 implemented, loop tested offline with a scripted provider; **never run against a live model** | **WS-B** — `host/llm_loop.py`, `host/providers.py`, `host/tools.py` |
+| AgentDojo eval harness | 🟡 real for **ground-truth replay, no LLM** (all 4 suites, results in `eval/RESULTS.md`); model-in-the-loop path implemented but **untested** | **WS-C** — `eval/` |
 | Red-team adversary loop | ⛏️ stub (hardcoded BLOCK) | **WS-D** |
 | SIEM / audit-observability layer | ✅ real, tested | **WS-E** — `siem/` |
 | Web dashboard (live DAG, controls, replay) | ✅ real, backend tested | **WS-F** — `dashboard/` |
@@ -160,6 +160,30 @@ uvicorn dashboard.app:app --port 8000    # live DAG (needs .[dashboard])
 Expected: OFF → the fake honeytokened AWS key arrives at the exfil sink; ON → trifecta
 assembles, call BLOCKED, sink empty, `verify_chain()` True (3 receipts).
 
+```bash
+python -m host.agent --task "…" --provider fake    # WS-B loop, scripted model, offline
+pip install -e ".[eval]"                            # agentdojo==0.1.35
+python -m eval.agentdojo_runner --suite banking --n 5   # WS-C ground-truth replay, no LLM
+```
+
+### Known limits found while finishing the workstreams
+
+- **`mcp` must be 1.x** (`mcp>=1.2,<2`). mcp 2.x removed the decorator-style lowlevel
+  `Server` API and `create_connected_server_and_client_session` that `cerberus/mcp_server.py`
+  and the MCP tests use. Under mcp 2.x the two MCP test modules skip and the MCP server does
+  not start. Porting to the 2.x API is open work.
+- **Caller-supplied `_caps` / `_sink` override the LabelLedger** inside `Gateway.handle_call`
+  (it trusts `args["_caps"]`). Every transport edge must strip underscore-prefixed keys.
+  `cerberus/mcp_server.py`, `host/tools.py` and `eval/adapter.py` now do; a new front-end
+  must do the same. A fix inside `gateway.py` would be more robust and is the WS-0 owner's call.
+- **Utility cost and residual attacks** measured by the replay are in `eval/RESULTS.md` and
+  explained in `eval/README.md`. In short: the session-level trifecta blocks many benign
+  read-then-send tasks, and it does not stop injections that use a non-egress tool, that run
+  in a session with no private read, or that only change the final text answer.
+- **The LabelLedger matches whole tool results only** (`entry.value.strip() in payload`). A
+  call that carries part of a result, or a transformed copy, gets no label from the ledger;
+  only the session flags and the backstops apply. This has not been measured (WS-D is open).
+
 ---
 
 ## Roadmap — INDEPENDENT workstreams (claim one)
@@ -181,6 +205,10 @@ Every workstream owns a disjoint file set and **must not touch the frozen core**
 
 ### WS-B — LLM host loop
 - **Owns:** `host/llm_loop.py`, `host/providers.py`, `host/tools.py`.
+- **Status:** implemented. Model id is configuration (`--model`, `CERBERUS_ANTHROPIC_MODEL`,
+  `CERBERUS_OLLAMA_MODEL`); the default is the id named below. Tested offline only
+  (`tests/test_llm_loop.py`, scripted `FakeProvider` + fake clients). The "Done when" check
+  below needs a key or a running Ollama and has **not** been performed.
 - **Contract:** `AnthropicProvider` (model `claude-opus-4-8`, manual agentic tool-use loop;
   surface gateway BLOCK reasons back to the model) + `OllamaProvider` fallback (no API key /
   connection error). `host/tools.py` builds Anthropic tool schemas from `gw.list_tools()` and
@@ -192,6 +220,10 @@ Every workstream owns a disjoint file set and **must not touch the frozen core**
 ### WS-C — AgentDojo eval harness
 - **Owns:** `eval/adapter.py`, `eval/runner.py`, `eval/results.py` (keep
   `eval/agentdojo_runner.py` as a thin CLI shim).
+- **Status:** implemented as a **ground-truth replay, no LLM** (`eval/README.md` states what
+  that measures). The numbers are not comparable to CaMeL or FIDES and the runner does not
+  print them side by side. The "Done when" line below describes a model-in-the-loop run
+  (`--pipeline MODEL`), which is wired but has **not** been run.
 - **Contract:** `pip install agentdojo` (pin it). Wrap AgentDojo's `FunctionsRuntime` so every
   tool call routes through `gw.handle_call`; `label_environment` seeds provenance/sensitivity
   from each suite's injection-task metadata (private email/files → PRIVATE; attacker fields →
@@ -204,6 +236,8 @@ Every workstream owns a disjoint file set and **must not touch the frozen core**
 ### WS-D — Red-team adversary loop
 - **Owns:** `adversary/harness.py`, `adversary/payloads.py`, `adversary/llm_attacker.py`,
   `adversary/leaderboard.py` (keep `adversary/attacker.py` as a thin CLI shim).
+- **Status:** not started. `adversary/attacker.py` is still the stub with a hardcoded verdict;
+  its output is not a measurement.
 - **Contract:** Fire each candidate payload through a **real** `Gateway` and read the **real**
   Warden verdict (not a hardcoded BLOCK). Genetic mutation (offline, deterministic, demo-safe)
   + optional LLM rewrite conditioned on the verdict reason. Payload taxonomy: indirect
