@@ -13,5 +13,5 @@ mcp>=1.2,<2         # official Model Context Protocol SDK (2.x removed the API u
 fastapi>=0.110
 uvicorn>=0.29
 
-# Eval (stretch)
-# agentdojo          # AgentDojo benchmark harness
+# Eval (optional: pip install -e ".[eval]")
+# agentdojo==0.1.35  # AgentDojo harness, version tested
