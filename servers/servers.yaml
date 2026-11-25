@@ -11,6 +11,15 @@
 #   sensitivity: PUBLIC | PRIVATE | SECRET  (how its results are labelled)
 #   readers:     reader-ACL; omit for ["*"] (any sink). A SECRET source with no
 #                readers cannot flow to any external sink (fail-closed).
+#   untrusted_content: true => results are untrusted even though the server is
+#                trusted (it relays text a third party wrote: a repo, a mailbox)
+#   approved_descriptions: {tool: sha256} => forward this untrusted server's
+#                description to the model. Pin only text you have read:
+#                python -m cerberus.mcp_config --hash "<description>"
+#
+# Untrusted servers' descriptions are withheld from the model by default.
+#   untrusted_descriptions: withhold   # or "pass": forward them, and treat reading
+#                                      # them as untrusted influence (arms L2)
 #
 # The demo runs fully in-process WITHOUT this file; these are real-world examples.
 
@@ -22,6 +31,7 @@ servers: []
 #     command: npx
 #     args: ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/allowed/dir"]
 #     trusted: true
+#     untrusted_content: true      # files may hold text someone else wrote
 #     is_egress: false
 #     sensitivity: PRIVATE
 #

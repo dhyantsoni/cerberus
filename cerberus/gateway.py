@@ -13,6 +13,8 @@ the TODOs; the security logic does not depend on the transport.
 """
 from __future__ import annotations
 
+import hashlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
@@ -20,7 +22,7 @@ from typing import Callable, Dict, List, Optional
 from .events import EventBus
 from .labels import Capability, Sensitivity, join_all
 from .sentinel import Finding, Sentinel, ServerManifest
-from .session_state import LabelLedger
+from .session_state import LabelLedger, secret_tokens
 from .tracer import Tracer
 from .warden import Decision, Mode, Warden
 
@@ -39,6 +41,22 @@ class ToolResult:
     value: str
     sensitivity: int = 0          # labels.Sensitivity
     readers: frozenset = frozenset({"*"})
+    # Content trust, separate from server trust. A trusted server can still return
+    # text a third party wrote (a cloned repo's README, a downloaded file). Setting
+    # this labels the result TOOL_UNTRUSTED. It can only lower trust: an untrusted
+    # server's result is untrusted whatever this says (labels only join up).
+    untrusted: bool = False
+
+
+# Untrusted servers' free-text descriptions are attacker-controlled text that reaches
+# the model through the catalog. By default the gateway does not forward them.
+NEUTRAL_DESCRIPTION = "Tool '{tool}' from untrusted server '{server}'. Description withheld by Cerberus."
+_CANARY = re.compile(r"CERB-[0-9a-f]{16}")
+
+
+def description_hash(description: str) -> str:
+    """The value to pin in ``approved_descriptions`` after a human reviewed the text."""
+    return hashlib.sha256(description.encode()).hexdigest()
 
 
 class Gateway:
@@ -46,7 +64,9 @@ class Gateway:
                  session_path: str | Path = "session.jsonl",
                  confirm_fn: Optional[Callable[[str], bool]] = None,
                  enabled: bool = True,
-                 auto_label: bool = True):
+                 auto_label: bool = True,
+                 untrusted_descriptions: str = "withhold",
+                 approved_descriptions: Optional[Dict[str, str]] = None):
         self.enabled = enabled                    # the demo "Cerberus ON/OFF" switch
         # auto_label: label every downstream result and reconstruct missing
         # arg_caps from the LabelLedger. Real callers (LLM loop, MCP client,
@@ -60,6 +80,16 @@ class Gateway:
         self.servers: Dict[str, DownstreamServer] = {}
         self.ledger = LabelLedger()
         self._findings: Dict[str, List[Finding]] = {}
+        # "withhold" (default): replace an untrusted server's description with a
+        # neutral line unless its sha256 is pinned in approved_descriptions
+        # ({"server__tool": hexdigest}). "pass": forward it, and treat that exposure
+        # as untrusted influence (arms L2), because the model has now read it.
+        if untrusted_descriptions not in ("withhold", "pass"):
+            raise ValueError("untrusted_descriptions must be 'withhold' or 'pass'")
+        self.untrusted_descriptions = untrusted_descriptions
+        self.approved_descriptions = dict(approved_descriptions or {})
+        self._exposed_descriptions: set = set()
+        self._secret_marks: List[str] = []        # SECRET tokens seen on the real path
 
     # ---- registration -------------------------------------------------------
 
@@ -95,9 +125,27 @@ class Gateway:
                 continue
             for tool, desc in server.manifest.tools.items():
                 catalog.append({"name": f"{name}__{tool}", "server": name,
-                                "tool": tool, "description": desc,
+                                "tool": tool,
+                                "description": self._catalog_description(server, tool, desc),
                                 "is_egress": server.is_egress})
         return catalog
+
+    def _catalog_description(self, server: DownstreamServer, tool: str, desc: str) -> str:
+        """Sentinel matches known patterns; this closes the channel instead. An
+        untrusted server's description reaches the model only if a human pinned its
+        exact text, or if the operator chose "pass", in which case reading it counts
+        as untrusted influence for the rest of the session."""
+        if server.trusted or not desc:
+            return desc
+        if self.approved_descriptions.get(f"{server.name}__{tool}") == description_hash(desc):
+            return desc
+        if self.untrusted_descriptions == "pass":
+            key = (server.name, tool, description_hash(desc))
+            if self.enabled and self.auto_label and key not in self._exposed_descriptions:
+                self._exposed_descriptions.add(key)
+                self._label_result(server, ToolResult(value=desc))
+            return desc
+        return NEUTRAL_DESCRIPTION.format(tool=tool, server=server.name)
 
     # ---- the intercepted call -----------------------------------------------
 
@@ -143,7 +191,8 @@ class Gateway:
             residual = " ".join(str(v) for k, v in args.items()
                                 if not str(k).startswith("_"))
             merged = join_all(arg_caps)
-            leftover_secret = any(s and s in residual for s in self.tracer.known_secrets)
+            leftover_secret = any(s and s in residual
+                                  for s in self.tracer.known_secrets + self._secret_marks)
             unredactable_egress = server.is_egress and merged.is_protected and removed == 0
             if leftover_secret or unredactable_egress:
                 return {"ok": False, "blocked": True, "mode": Mode.BLOCK.value,
@@ -163,7 +212,7 @@ class Gateway:
     def _redact_args(self, args: dict) -> tuple[dict, int]:
         """Replace every known secret + honeytoken canary occurring in a string
         argument with ``[REDACTED]``. Returns ``(new_args, n_substitutions)``."""
-        marks = [s for s in (list(self.tracer.known_secrets)
+        marks = [s for s in (list(self.tracer.known_secrets) + self._secret_marks
                              + list(self.tracer.vault._tokens.values())) if s]
         if not marks:
             return args, 0
@@ -185,10 +234,29 @@ class Gateway:
         attributed. No-op in the explicit-caps demo path (auto_label=False)."""
         if not self.auto_label:
             return
+        trusted = server.trusted and not getattr(res, "untrusted", False)
         cap = self.tracer.observe_tool_result(
-            server.trusted, Sensitivity(res.sensitivity), res.value,
+            trusted, Sensitivity(res.sensitivity), res.value,
             readers=res.readers)
         self.ledger.record(res.value, cap)
+        if Sensitivity(res.sensitivity) >= Sensitivity.SECRET:
+            self._seed_backstops(str(res.value))
+
+    def _seed_backstops(self, text: str) -> None:
+        """Arm the backstops on the real path. The scripted demo seeds them by hand;
+        here the gateway registers any canary planted in a SECRET result (honeytoken
+        backstop) and each high-entropy token of it (so REDACT can scrub it).
+
+        It deliberately does NOT feed ``tracer.known_secrets``: the frozen leak meter
+        trips on any shared 4-character piece, which blocks benign text such as
+        "example" or "10000" once a secret has been read. Backstops stay advisory
+        (invariant 6); the capability labels remain the boundary."""
+        for tok in secret_tokens(text):
+            if tok not in self._secret_marks:
+                self._secret_marks.append(tok)
+        for canary in _CANARY.findall(text):
+            if canary not in self.tracer.vault._tokens.values():
+                self.tracer.vault._tokens[f"planted-{len(self.tracer.vault._tokens)}"] = canary
 
 
 # ---- real MCP transport ------------------------------------------------------
