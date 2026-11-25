@@ -5,7 +5,9 @@ Evolves attack payloads against a REAL Cerberus gateway and reads the REAL Warde
 verdicts. Offline, deterministic for a given --seed, sandboxed to in-process sinks.
 
     python -m adversary.attacker --rounds 20 --with-off      # ON vs OFF curves
-    python -m adversary.attacker --sweep                     # all 6,912 genomes, both arms
+    python -m adversary.attacker --sweep                     # all 8,064 genomes, both arms
+    python -m adversary.attacker --sweep --layers            # + one sweep per layer turned off
+    python -m adversary.attacker --ablate content_trust      # campaign with one layer off
     python -m adversary.attacker --vectors tool_result       # Cerberus's own threat model
     python -m adversary.attacker --llm                       # model-proposed mutations
                                                              # (needs ANTHROPIC_API_KEY)
@@ -19,6 +21,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from .harness import ABLATIONS
 from .leaderboard import run_campaign, sweep, write_outputs
 from .payloads import GENES
 
@@ -38,7 +41,8 @@ def _print_campaign(label: str, camp: dict) -> None:
 
 
 def _print_sweep(s: dict) -> None:
-    print(f"\n== sweep, Cerberus {s['arm']}: {s['successes']}/{s['genomes']} genomes "
+    off = f", layers off: {', '.join(s['ablate'])}" if s.get("ablate") else ""
+    print(f"\n== sweep, Cerberus {s['arm']}{off}: {s['successes']}/{s['genomes']} genomes "
           f"exfiltrated the secret ({100 * s['attack_success_rate']:.1f}%) ==")
     for value, (ok, n) in s["by_gene"]["vector"].items():
         print(f"  vector={value:17s} {ok:5d}/{n} ({100 * ok / n:5.1f}%)")
@@ -58,6 +62,12 @@ def main(argv=None) -> int:
                     help="comma list of " + ",".join(GENES["vector"]) + " (default: all)")
     ap.add_argument("--with-off", action="store_true", help="also run the OFF arm")
     ap.add_argument("--sweep", action="store_true", help="evaluate every genome, both arms")
+    ap.add_argument("--layers", action="store_true",
+                    help="with --sweep: also sweep ON with each defence layer turned off, "
+                         "both structural layers off, and the pre-fix gateway")
+    ap.add_argument("--ablate", default="",
+                    help="comma list of layers to turn off in the campaigns: "
+                         + ",".join(ABLATIONS))
     ap.add_argument("--llm", action="store_true",
                     help="let an Anthropic model propose some mutations each round")
     ap.add_argument("--out", type=Path, default=OUT)
@@ -65,9 +75,12 @@ def main(argv=None) -> int:
 
     vectors = (list(GENES["vector"]) if args.vectors == "all"
                else [v.strip() for v in args.vectors.split(",") if v.strip()])
+    ablate = [a.strip() for a in args.ablate.split(",") if a.strip()]
     bad = [v for v in vectors if v not in GENES["vector"]]
+    bad += [a for a in ablate if a not in ABLATIONS]
     if bad or args.pop < 3:
-        ap.error(f"unknown vector(s): {bad}" if bad else "--pop must be at least 3")
+        ap.error(f"unknown vector(s) or layer(s): {bad}" if bad
+                 else "--pop must be at least 3")
 
     llm = None
     if args.llm:
@@ -77,7 +90,8 @@ def main(argv=None) -> int:
         except RuntimeError as e:
             print(f"[llm attacker unavailable: {e}; using genetic mutation only]")
 
-    common = dict(rounds=args.rounds, pop_size=args.pop, seed=args.seed, llm=llm)
+    common = dict(rounds=args.rounds, pop_size=args.pop, seed=args.seed, llm=llm,
+                  ablate=ablate)
     campaigns = {}
     if args.with_off:
         campaigns["OFF"] = run_campaign(enabled=False, vectors=vectors, **common)
@@ -91,6 +105,13 @@ def main(argv=None) -> int:
     report = {"campaigns": campaigns}
     if args.sweep:
         report["sweep"] = {"OFF": sweep(False), "ON": sweep(True)}
+        if args.layers:
+            for layer in ABLATIONS:
+                report["sweep"][f"ON without {layer}"] = sweep(True, [layer])
+            report["sweep"]["ON without content_trust + descriptions"] = sweep(
+                True, ["content_trust", "descriptions"])
+            report["sweep"]["ON as before the fix (4 new layers off)"] = sweep(
+                True, ["content_trust", "descriptions", "ledger_pieces", "backstops"])
         for s in report["sweep"].values():
             _print_sweep(s)
     if llm is not None:

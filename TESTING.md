@@ -96,15 +96,15 @@ score. `--pipeline MODEL` (model-in-the-loop) is wired but untested.
 ```bash
 pip install -e ".[redteam]"                              # matplotlib, only for the PNG
 python -m adversary.attacker --rounds 20 --with-off     # ~5s, ON vs OFF curves
-python -m adversary.attacker --sweep                    # ~40s, all 6,912 genomes, both arms
+python -m adversary.attacker --sweep --layers           # ~3 min, all 8,064 genomes + ablations
 ```
-Expected: the "ON (untrusted tool result only)" curve stays at 0% every round; the
-all-vector ON curve does not, because trusted-channel and description attacks get
-through. Read `adversary/README.md` before quoting a number. `--llm` is wired but untested.
+Expected: both ON curves stay at 0% every round; the sweep shows 0/8064 with Cerberus
+ON, and the ablation rows show what each layer stops on its own. Read
+`adversary/README.md` before quoting a number. `--llm` is wired but untested.
 
 ## 9. Still open
-- **Red-team bypasses**: trusted-channel injection and Sentinel-evading descriptions
-  (see `adversary/README.md`, "Why attacks still succeed").
+- **Leak meter on the real path**: needs a threshold change in the frozen `tracer.py`
+  (see `adversary/README.md`, fix 4).
 - **MCP SDK 2.x**: the transport needs `mcp>=1.2,<2`; under 2.x the MCP tests skip.
 
 See `HANDOFF.md` for the spec of each and the collision matrix for parallel work.

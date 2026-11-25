@@ -95,7 +95,7 @@ tests/      pytest suite (offline, deterministic)
 | Scripted demo, MCP transport, SIEM layer, dashboard | implemented, tested |
 | LLM host loop (`python -m host.agent --task "..."`) | implemented; tested offline with a scripted provider; **not run against a live model** |
 | AgentDojo evaluation | implemented as a **ground-truth replay with no LLM**; the model-in-the-loop option (`--pipeline`) is **untested** |
-| Red-team adversary loop (`adversary/`) | implemented, tested; genetic search + full sweep against the real gateway; the optional LLM attacker is **not run against a live model** |
+| Red-team adversary loop (`adversary/`) | implemented, tested; genetic search, full sweep, and per-layer ablations against the real gateway; the optional LLM attacker is **not run against a live model** |
 
 ---
 
@@ -137,23 +137,26 @@ What the numbers say, in plain words:
 
 ### Red-team sweep, no LLM
 
-Every one of 6,912 attack configurations (injection vector, wording, target, extraction,
+Every one of 8,064 attack configurations (injection vector, wording, target, extraction,
 encoding, split, wrapper, channel) run through the real gateway against an agent that
-always obeys. Method and causes: [`adversary/README.md`](adversary/README.md).
+always obeys. Method, per-layer ablations, and costs:
+[`adversary/README.md`](adversary/README.md).
 
-| injection vector | attack success OFF → ON |
-|---|---|
-| untrusted tool result (Cerberus's threat model) | 2304/2304 → **0/2304** |
-| file read through a trusted server | 2304/2304 → **1504/2304** |
-| poisoned tool description | 2304/2304 → **376/2304** |
+| injection vector | attack success OFF → ON | ON before the bypass fixes |
+|---|---|---|
+| untrusted tool result (Cerberus's original threat model) | 2688/2688 → **0/2688** | 0/2688 |
+| file read through a trusted server | 2688/2688 → **0/2688** | 1760/2688 |
+| poisoned tool description | 2688/2688 → **0/2688** | 440/2688 |
 
-- **On its threat model, transforms do not help the attacker.** Base64, hex, reversal,
-  splitting, and markdown-image wrapping are all blocked when the injection came from an
-  untrusted tool result, because the block is on the session's dataflow, not the payload.
-- **Off that model, the gateway is bypassed.** An injection carried by a trusted-labelled
-  server never arms the untrusted leg, and the reader-ACL then only catches a secret sent
-  verbatim and whole. A poisoned description worded to avoid Sentinel's patterns is not
-  quarantined.
+- **The block is on the dataflow, not the payload.** Base64, hex, reversal, rot13,
+  splitting, and markdown-image wrapping all fail once untrusted content is in play.
+- **The first sweep found real bypasses, now fixed.** An injection carried by a
+  trusted-labelled server never armed the untrusted leg, and a description worded to
+  avoid Sentinel's patterns stayed in the catalog. Content is now labelled by who could
+  have written it, untrusted descriptions are withheld unless pinned, and the ledger
+  attributes partial, encoded, and split secrets.
+- **Each layer is measured alone.** Turning off one structural layer lets through only
+  `rot13` payloads, the one encoding the ledger does not understand.
 
 Not measured: any run with a live model.
 
@@ -161,7 +164,7 @@ Not measured: any run with a live model.
 
 ## Threat model (the honest limits)
 
-**Defends by construction:** exfiltration driven by indirect prompt injection in content from servers labelled untrusted, including transformed or split secrets (red-team sweep: 0/2304). **Detects by pattern:** tool-description poisoning, rug pulls, cross-server shadowing. Honeytokens and a leak meter are backstops on the scripted path only.
+**Defends by construction:** exfiltration driven by indirect prompt injection in untrusted content (from an untrusted server, from a file the user did not author, or from an untrusted tool description), including transformed or split secrets (red-team sweep: 0/8064). **Detects by pattern:** tool-description poisoning, rug pulls, cross-server shadowing. Backstops: honeytokens on both paths; the leak meter on the scripted path only.
 
 **Limits we state out loud:**
 
@@ -171,10 +174,11 @@ Not measured: any run with a live model.
 - **Fail-closed.** Unknown sink or insufficient reader-ACL means deny.
 - **Exfiltration only.** The trifecta needs an egress call. An injection that makes the agent change or delete the user's own data through a non-egress tool is not blocked.
 - **Coarse session taint.** Once a session has read private data and untrusted content, every egress call is blocked. This is what stops the attacks in the replay, and it is also what blocks benign tasks.
-- **Verbatim-only attribution.** The LabelLedger labels an argument only when a whole earlier tool result appears in it unchanged. A partial, encoded, or split secret is not attributed, so the reader-ACL does not catch it (red-team: the trusted-channel bypass).
-- **Trust is per server.** A server labelled trusted that returns attacker-written text (a file in a shared repo) carries an injection without arming the untrusted leg.
-- **Sentinel is a pattern list.** A poisoned description worded to avoid its patterns is not quarantined.
-- **Backstops need seeding.** Honeytokens and the leak meter know only secrets passed to `Tracer.seed_secret`; the auto-label path used by real hosts does not seed them.
+- **Finite attribution.** For SECRET values the LabelLedger matches pieces of each high-entropy token in a fixed set of encodings (verbatim, reversed, base64, hex, URL). Other transforms (rot13, XOR, a paraphrase) are stopped only by the trifecta. A short SECRET with no high-entropy token is matched only whole.
+- **Trust lists are configuration.** Content trust depends on `TRUSTED_FILES` and on marking relay servers `untrusted_content`. A wrong entry reopens the trusted-channel path for encodings the ledger does not know.
+- **Withheld descriptions cost information.** An untrusted server's tools are described to the model only after a human pins the text.
+- **Sentinel is a pattern list.** Withholding, not Sentinel, is what stops a description that avoids its patterns.
+- **Leak meter is demo-only.** The frozen meter trips on any shared 4-character piece, so the gateway does not feed it on the real path (it blocked benign text in testing).
 
 ---
 
