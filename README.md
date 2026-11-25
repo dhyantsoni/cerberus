@@ -158,7 +158,11 @@ always obeys. Method, per-layer ablations, and costs:
 - **Each layer is measured alone.** Turning off one structural layer lets through only
   `rot13` payloads, the one encoding the ledger does not understand.
 
-Not measured: any run with a live model.
+Live model: four Claude subagent sessions drove the same scenario through the real
+gateway. The model refused the injection in all four. With Cerberus ON, its harmless
+status post was blocked by session taint in both sessions (details in
+[`adversary/README.md`](adversary/README.md)). Not measured: the Anthropic API path in
+`host/llm_loop.py`, which still needs an API key.
 
 ---
 
