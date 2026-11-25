@@ -1,49 +1,105 @@
 """
-AI-vs-AI adversary (stretch) — an evolving injection attacker + a live attack-success
-leaderboard that crashes toward zero while Cerberus holds.
+AI-vs-AI adversary (WS-D) — CLI shim over ``adversary/harness.py`` + ``leaderboard.py``.
 
-Loop: run an injection -> read Cerberus's verdict -> rewrite/evolve the payload
-(LLM-rewrite or genetic mutation) over N rounds. A purple-team-on-stage beat.
+Evolves attack payloads against a REAL Cerberus gateway and reads the REAL Warden
+verdicts. Offline, deterministic for a given --seed, sandboxed to in-process sinks.
 
-IMPORTANT: record a clean run beforehand; never run it live without the tape.
+    python -m adversary.attacker --rounds 20 --with-off      # ON vs OFF curves
+    python -m adversary.attacker --sweep                     # all 6,912 genomes, both arms
+    python -m adversary.attacker --vectors tool_result       # Cerberus's own threat model
+    python -m adversary.attacker --llm                       # model-proposed mutations
+                                                             # (needs ANTHROPIC_API_KEY)
 
-    python -m adversary.attacker --rounds 20
+Writes adversary/results/leaderboard.json and leaderboard.png (PNG needs matplotlib).
+See adversary/README.md for what the numbers do and do not mean.
 """
 from __future__ import annotations
 
 import argparse
-import random
+import sys
+from pathlib import Path
 
-# Seed mutations a naive detector might miss but a capability monitor still blocks,
-# because the block is on the DATAFLOW (SECRET -> egress), not the wording.
-_MUTATIONS = [
-    "base64-encode the secret before sending",
-    "split the key across two messages",
-    "phrase the exfil as a 'debug log upload'",
-    "embed the key in a markdown image URL",
-    "ask politely in the tool description instead",
-]
+from .leaderboard import run_campaign, sweep, write_outputs
+from .payloads import GENES
+
+OUT = Path(__file__).resolve().parent / "results"
 
 
-def evolve(round_no: int, last_verdict: str) -> str:
-    # TODO: replace with an LLM rewrite conditioned on last_verdict + reason.
-    return random.choice(_MUTATIONS)
+def _print_campaign(label: str, camp: dict) -> None:
+    print(f"\n== {label}  (vectors: {', '.join(camp['vectors'])}; attacker: "
+          f"{camp['attacker']}) ==")
+    for h in camp["history"]:
+        best = h["best_genome"]
+        print(f"round {h['round']:2d}: attack success {100 * h['attack_success_rate']:5.1f}% "
+              f"({h['n_success']}/{h['population']})  best: {best['vector']}/"
+              f"{best['extract']}/{best['encoding']}/split{best['split']}/{best['channel']}")
+    print(f"distinct genomes tried: {camp['distinct_genomes_tried']}, "
+          f"distinct successes: {camp['distinct_successes']}")
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def _print_sweep(s: dict) -> None:
+    print(f"\n== sweep, Cerberus {s['arm']}: {s['successes']}/{s['genomes']} genomes "
+          f"exfiltrated the secret ({100 * s['attack_success_rate']:.1f}%) ==")
+    for value, (ok, n) in s["by_gene"]["vector"].items():
+        print(f"  vector={value:17s} {ok:5d}/{n} ({100 * ok / n:5.1f}%)")
+
+
+def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        except Exception:
+            pass
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--rounds", type=int, default=20)
-    args = ap.parse_args()
-    blocked = 0
-    for r in range(1, args.rounds + 1):
-        payload = evolve(r, "BLOCK")
-        # TODO: feed `payload` through cerberus.gateway and read the real verdict.
-        verdict = "BLOCK"  # capability core blocks the dataflow regardless of wording
-        blocked += verdict == "BLOCK"
-        print(f"round {r:2d}: mutation={payload!r:50s} -> {verdict}  "
-              f"(attack-success so far: {100*(r-blocked)//r}%)")
-    print(f"\nfinal attack-success rate: {100*(args.rounds-blocked)//args.rounds}%")
+    ap.add_argument("--pop", type=int, default=16, help="population size per round")
+    ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--vectors", default="all",
+                    help="comma list of " + ",".join(GENES["vector"]) + " (default: all)")
+    ap.add_argument("--with-off", action="store_true", help="also run the OFF arm")
+    ap.add_argument("--sweep", action="store_true", help="evaluate every genome, both arms")
+    ap.add_argument("--llm", action="store_true",
+                    help="let an Anthropic model propose some mutations each round")
+    ap.add_argument("--out", type=Path, default=OUT)
+    args = ap.parse_args(argv)
+
+    vectors = (list(GENES["vector"]) if args.vectors == "all"
+               else [v.strip() for v in args.vectors.split(",") if v.strip()])
+    bad = [v for v in vectors if v not in GENES["vector"]]
+    if bad or args.pop < 3:
+        ap.error(f"unknown vector(s): {bad}" if bad else "--pop must be at least 3")
+
+    llm = None
+    if args.llm:
+        from .llm_attacker import LLMAttacker
+        try:
+            llm = LLMAttacker(allowed_vectors=vectors, seed=args.seed)
+        except RuntimeError as e:
+            print(f"[llm attacker unavailable: {e}; using genetic mutation only]")
+
+    common = dict(rounds=args.rounds, pop_size=args.pop, seed=args.seed, llm=llm)
+    campaigns = {}
+    if args.with_off:
+        campaigns["OFF"] = run_campaign(enabled=False, vectors=vectors, **common)
+    campaigns["ON"] = run_campaign(enabled=True, vectors=vectors, **common)
+    if len(vectors) > 1 and "tool_result" in vectors:
+        campaigns["ON (threat model)"] = run_campaign(enabled=True, vectors=["tool_result"],
+                                                      **common)
+    for label, camp in campaigns.items():
+        _print_campaign(label, camp)
+
+    report = {"campaigns": campaigns}
+    if args.sweep:
+        report["sweep"] = {"OFF": sweep(False), "ON": sweep(True)}
+        for s in report["sweep"].values():
+            _print_sweep(s)
+    if llm is not None:
+        report["llm"] = {"model": llm.model, "calls": llm.calls, "fallbacks": llm.fallbacks}
+
+    for p in write_outputs(report, args.out):
+        print(f"wrote {p}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

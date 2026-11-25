@@ -20,7 +20,7 @@ receipt for every decision.
 
 The **core is real and green** (lattice, tracer, sentinel, warden, gateway, receipt
 chain, LabelLedger, tests). The status of each workstream is in the honesty table
-below. One workstream is still a stub: **WS-D** (the red-team adversary loop). Each owns a **disjoint file set** so two
+below. No workstream is a stub any more; the open items are the red-team bypasses in `adversary/README.md`. Each owns a **disjoint file set** so two
 people (two Claudes) build simultaneously on `master` without colliding.
 
 ---
@@ -102,7 +102,7 @@ ledger records `value → Capability` per tool result and reconstructs an incomi
 | Real MCP transport (stdio server + external-attach client) | ✅ real, tested (needs `mcp>=1.2,<2`) | **WS-A** — `cerberus/mcp_*.py` |
 | LLM host loop (Anthropic + Ollama) | 🟡 implemented, loop tested offline with a scripted provider; **never run against a live model** | **WS-B** — `host/llm_loop.py`, `host/providers.py`, `host/tools.py` |
 | AgentDojo eval harness | 🟡 real for **ground-truth replay, no LLM** (all 4 suites, results in `eval/RESULTS.md`); model-in-the-loop path implemented but **untested** | **WS-C** — `eval/` |
-| Red-team adversary loop | ⛏️ stub (hardcoded BLOCK) | **WS-D** |
+| Red-team adversary loop | ✅ real, tested against the real gateway (sweep: 0/2304 on untrusted-result injection, bypassed via trusted-channel and description vectors); LLM attacker **untested live** | **WS-D** — `adversary/` |
 | SIEM / audit-observability layer | ✅ real, tested | **WS-E** — `siem/` |
 | Web dashboard (live DAG, controls, replay) | ✅ real, backend tested | **WS-F** — `dashboard/` |
 | Tests / CI / docs | ✅ suite green locally; CI workflow present | **WS-G** |
