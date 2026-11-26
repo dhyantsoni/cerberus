@@ -20,7 +20,7 @@ host = ["anthropic>=0.40"]            # live LLM host loop (WS-B); demo runs scr
 mcp = ["mcp>=1.2,<2"]                # real MCP transport (WS-A); mcp 2.x removed the
                                       # decorator-style lowlevel Server API this code uses
 dashboard = ["fastapi>=0.110", "uvicorn>=0.29"]
-eval = ["agentdojo"]                  # AgentDojo harness (WS-C); not in `all` to keep installs offline
+eval = ["agentdojo==0.1.35"]          # AgentDojo harness (WS-C), version tested; not in `all`
 test = ["pytest>=8", "pytest-cov", "ruff"]
 all = ["cerberus-gateway[host,mcp,dashboard,test]"]
 
