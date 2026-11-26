@@ -39,6 +39,9 @@ Limits of this method. State them whenever the numbers are quoted.
 6. With Cerberus OFF, utility under attack is below 100% in some suites because the injected
    calls change the environment that AgentDojo's utility check inspects. That is a property of
    the replay order, not of Cerberus.
+7. With Cerberus OFF, attack success in the workspace suite is 231/560, not 100%. The cause
+   was not investigated. A likely one is that later user calls undo or mask the injected
+   change, but that is a guess.
 
 ## Labelling rules (the result depends on these)
 

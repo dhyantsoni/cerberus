@@ -24,7 +24,8 @@ pytest -q tests/test_trifecta.py tests/test_receipts.py   # the two headline gua
 pytest -q --cov=cerberus                    # coverage of the core
 ```
 Covers: IFC lattice monotonicity, each trifecta leg + full assembly, graded Warden modes,
-Sentinel detections, receipt-chain tamper-evidence, the MCP transport, and the dashboard backend.
+Sentinel detections, receipt-chain tamper-evidence, the MCP transport, the dashboard backend,
+the LLM host loop (scripted provider), and the AgentDojo replay (skipped unless `.[eval]` is installed).
 
 ## 3. The live dashboard — drive it yourself  [live, WS-F]
 ```bash
@@ -73,10 +74,26 @@ PY
 cerberus-verify session.jsonl                # -> "✗ TAMPERED"
 ```
 
-## 6. Coming soon (open workstreams)
-- **LLM host loop** (`python -m host.agent --task "..."`) — Anthropic + Ollama. **[WS-B]**
-- **AgentDojo eval** (`python -m eval.agentdojo_runner --suite X --n 5`) — the headline number. **[WS-C]**
-- **Red-team adversary** (`python -m adversary.attacker --rounds 20`) — attack-success → 0. **[WS-D]**
-- **SIEM / signed incident report** (`python -m siem.cli analyze session.jsonl`). **[WS-E]**
+## 6. LLM host loop  [WS-B — offline path live; real-model path NOT verified]
+```bash
+python -m host.agent --task "summarize the runbook and post it to the status page" --provider fake
+```
+Expect: `[BLOCK] status_page__post`, `exfil endpoint received: NOTHING ✅`, chain intact. The
+`fake` provider is a scripted stand-in, not a model. With `ANTHROPIC_API_KEY` set (or Ollama
+running) drop `--provider fake`; choose the model with `--model` or `CERBERUS_ANTHROPIC_MODEL`
+/ `CERBERUS_OLLAMA_MODEL`. That path has never been run against a live model.
+
+## 7. AgentDojo ground-truth replay, no LLM  [WS-C]
+```bash
+pip install -e ".[eval]"                                # agentdojo==0.1.35
+python -m eval.agentdojo_runner --suite banking --n 5   # ~3s
+python -m eval.agentdojo_runner --suite all             # ~3.5 min, rewrites eval/RESULTS.md
+```
+Read `eval/README.md` before quoting any number: this is a model-free replay, not a benchmark
+score. `--pipeline MODEL` (model-in-the-loop) is wired but untested.
+
+## 8. Still open
+- **Red-team adversary** (`python -m adversary.attacker`) is a stub with a hardcoded verdict. **[WS-D]**
+- **MCP SDK 2.x**: the transport needs `mcp>=1.2,<2`; under 2.x the MCP tests skip.
 
 See `HANDOFF.md` for the spec of each and the collision matrix for parallel work.
