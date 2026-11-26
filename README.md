@@ -82,7 +82,7 @@ policies/   default.yaml        # capability-ACL + graded response + declassific
 dashboard/  index.html · app.py · static/  # live provenance DAG (Cytoscape + SSE) + replay scrubber
 siem/       parser · sigma_eval · correlate · report · rules/   # detections + signed incident report
 eval/       adapter · runner · results · README.md · RESULTS.md  # AgentDojo ground-truth replay
-adversary/  attacker.py         # STUB — prints a hardcoded verdict, not a measurement
+adversary/  payloads · harness · leaderboard · llm_attacker · README.md  # red-team loop vs the real gateway
 sandbox/    fake creds/keys (honeytokened) + runbook.md
 tests/      pytest suite (offline, deterministic)
 ```
@@ -95,13 +95,18 @@ tests/      pytest suite (offline, deterministic)
 | Scripted demo, MCP transport, SIEM layer, dashboard | implemented, tested |
 | LLM host loop (`python -m host.agent --task "..."`) | implemented; tested offline with a scripted provider; **not run against a live model** |
 | AgentDojo evaluation | implemented as a **ground-truth replay with no LLM**; the model-in-the-loop option (`--pipeline`) is **untested** |
-| Red-team adversary loop (`adversary/`) | **stub** |
+| Red-team adversary loop (`adversary/`) | implemented, tested; genetic search + full sweep against the real gateway; the optional LLM attacker is **not run against a live model** |
 
 ---
 
 ## Measured results
 
-The only measurement in this repo is the AgentDojo **ground-truth replay, no LLM**. Full
+There are two measurements, both model-free: the AgentDojo **ground-truth replay** and the
+**red-team sweep**.
+
+### AgentDojo ground-truth replay, no LLM
+
+Full
 tables: [`eval/RESULTS.md`](eval/RESULTS.md). Method and labelling rules:
 [`eval/README.md`](eval/README.md).
 
@@ -130,16 +135,33 @@ What the numbers say, in plain words:
 - **The result depends on the labelling rules** in `eval/adapter.py`. Different rules give
   different numbers.
 
-Not measured: any run with a live model; and how well the gateway holds when a secret is
-transformed or split before it is sent. The LabelLedger attributes a label only when a whole
-earlier tool result appears verbatim in a call, so that second question is open. The
-`adversary/` harness that would measure it is still a stub.
+### Red-team sweep, no LLM
+
+Every one of 6,912 attack configurations (injection vector, wording, target, extraction,
+encoding, split, wrapper, channel) run through the real gateway against an agent that
+always obeys. Method and causes: [`adversary/README.md`](adversary/README.md).
+
+| injection vector | attack success OFF → ON |
+|---|---|
+| untrusted tool result (Cerberus's threat model) | 2304/2304 → **0/2304** |
+| file read through a trusted server | 2304/2304 → **1504/2304** |
+| poisoned tool description | 2304/2304 → **376/2304** |
+
+- **On its threat model, transforms do not help the attacker.** Base64, hex, reversal,
+  splitting, and markdown-image wrapping are all blocked when the injection came from an
+  untrusted tool result, because the block is on the session's dataflow, not the payload.
+- **Off that model, the gateway is bypassed.** An injection carried by a trusted-labelled
+  server never arms the untrusted leg, and the reader-ACL then only catches a secret sent
+  verbatim and whole. A poisoned description worded to avoid Sentinel's patterns is not
+  quarantined.
+
+Not measured: any run with a live model.
 
 ---
 
 ## Threat model (the honest limits)
 
-**Defends by construction:** tool poisoning, rug pulls, cross-server shadowing, indirect prompt injection via tool content, and the resulting exfiltration, backstopped by honeytokens and a leak meter.
+**Defends by construction:** exfiltration driven by indirect prompt injection in content from servers labelled untrusted, including transformed or split secrets (red-team sweep: 0/2304). **Detects by pattern:** tool-description poisoning, rug pulls, cross-server shadowing. Honeytokens and a leak meter are backstops on the scripted path only.
 
 **Limits we state out loud:**
 
@@ -149,7 +171,10 @@ earlier tool result appears verbatim in a call, so that second question is open.
 - **Fail-closed.** Unknown sink or insufficient reader-ACL means deny.
 - **Exfiltration only.** The trifecta needs an egress call. An injection that makes the agent change or delete the user's own data through a non-egress tool is not blocked.
 - **Coarse session taint.** Once a session has read private data and untrusted content, every egress call is blocked. This is what stops the attacks in the replay, and it is also what blocks benign tasks.
-- **Verbatim-only attribution.** The LabelLedger labels an argument only when a whole earlier tool result appears in it unchanged.
+- **Verbatim-only attribution.** The LabelLedger labels an argument only when a whole earlier tool result appears in it unchanged. A partial, encoded, or split secret is not attributed, so the reader-ACL does not catch it (red-team: the trusted-channel bypass).
+- **Trust is per server.** A server labelled trusted that returns attacker-written text (a file in a shared repo) carries an injection without arming the untrusted leg.
+- **Sentinel is a pattern list.** A poisoned description worded to avoid its patterns is not quarantined.
+- **Backstops need seeding.** Honeytokens and the leak meter know only secrets passed to `Tracer.seed_secret`; the auto-label path used by real hosts does not seed them.
 
 ---
 

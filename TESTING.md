@@ -92,8 +92,19 @@ python -m eval.agentdojo_runner --suite all             # ~3.5 min, rewrites eva
 Read `eval/README.md` before quoting any number: this is a model-free replay, not a benchmark
 score. `--pipeline MODEL` (model-in-the-loop) is wired but untested.
 
-## 8. Still open
-- **Red-team adversary** (`python -m adversary.attacker`) is a stub with a hardcoded verdict. **[WS-D]**
+## 8. Red-team loop, no LLM  [WS-D]
+```bash
+pip install -e ".[redteam]"                              # matplotlib, only for the PNG
+python -m adversary.attacker --rounds 20 --with-off     # ~5s, ON vs OFF curves
+python -m adversary.attacker --sweep                    # ~40s, all 6,912 genomes, both arms
+```
+Expected: the "ON (untrusted tool result only)" curve stays at 0% every round; the
+all-vector ON curve does not, because trusted-channel and description attacks get
+through. Read `adversary/README.md` before quoting a number. `--llm` is wired but untested.
+
+## 9. Still open
+- **Red-team bypasses**: trusted-channel injection and Sentinel-evading descriptions
+  (see `adversary/README.md`, "Why attacks still succeed").
 - **MCP SDK 2.x**: the transport needs `mcp>=1.2,<2`; under 2.x the MCP tests skip.
 
 See `HANDOFF.md` for the spec of each and the collision matrix for parallel work.
