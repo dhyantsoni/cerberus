@@ -265,7 +265,9 @@ class CerberusRuntime(FunctionsRuntime):
             server = UNTRUSTED_SERVER if untrusted else ENV_SERVER
 
         self._raw = ("", None)
-        out = self.gateway.handle_call(server, function, dict(kwargs))
+        # Never forward underscore keys: ``_caps`` / ``_sink`` would override the labels.
+        clean = {k: v for k, v in kwargs.items() if not str(k).startswith("_")}
+        out = self.gateway.handle_call(server, function, clean)
 
         if out.get("blocked"):
             reason = str(out.get("reason", "policy violation"))
