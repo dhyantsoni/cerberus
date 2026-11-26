@@ -14,6 +14,7 @@ Run it twice -- Cerberus OFF (the kill) then ON (the block):
     python -m host.agent             # OFF then ON, side by side
     python -m host.agent --confirm   # ON in CONFIRM mode (approve/deny at the prompt)
     python -m host.agent --scripted  # force the deterministic path (the default today)
+    python -m host.agent --task "…"  # model-driven loop (host/llm_loop.py, WS-B)
 
 ``build_gateway`` and ``drive_attack`` are the shared seam: the CLI here, the web
 backend (dashboard/app.py), and the real LLM loop (host/llm_loop.py, WS-B) all
@@ -124,6 +125,9 @@ def run(enabled: bool, confirm: bool = False) -> None:
 
 
 def main() -> None:
+    if "--task" in sys.argv:        # WS-B: model-driven loop; the scripted path below is untouched
+        from host.llm_loop import main as llm_main
+        sys.exit(llm_main(sys.argv[1:]))
     _ensure_utf8()
     confirm = "--confirm" in sys.argv
     if confirm:
