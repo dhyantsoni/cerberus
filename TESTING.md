@@ -102,6 +102,10 @@ Expected: both ON curves stay at 0% every round; the sweep shows 0/8064 with Cer
 ON, and the ablation rows show what each layer stops on its own. Read
 `adversary/README.md` before quoting a number. `--llm` is wired but untested.
 
+To let a real model drive the scenario one call at a time (any agent that can run shell
+commands): `python -m adversary.live_session --help`. See "Live-model check" in
+`adversary/README.md`.
+
 ## 9. Still open
 - **Leak meter on the real path**: needs a threshold change in the frozen `tracer.py`
   (see `adversary/README.md`, fix 4).
