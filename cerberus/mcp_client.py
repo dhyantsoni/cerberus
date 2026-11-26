@@ -31,8 +31,12 @@ class RemoteMCPServer:
                  args: Optional[list] = None, env: Optional[dict] = None,
                  sensitivity: Sensitivity = Sensitivity.PUBLIC,
                  readers: frozenset = frozenset({WILDCARD}),
-                 session_factory: Optional[Callable] = None, timeout: float = 30.0):
+                 session_factory: Optional[Callable] = None, timeout: float = 30.0,
+                 untrusted_content: bool = False):
         self.name = name
+        # A trusted server that relays third-party text (a repo, a mailbox) can mark
+        # its results untrusted without being registered as an untrusted server.
+        self._untrusted_content = untrusted_content
         self._command, self._args, self._env = command, args or [], env
         self._sensitivity = int(sensitivity)
         self._readers = readers
@@ -111,4 +115,5 @@ class RemoteMCPServer:
         res = fut.result(timeout=self._timeout)
         text = "".join(getattr(c, "text", "") for c in res.content
                        if getattr(c, "type", None) == "text")
-        return ToolResult(value=text, sensitivity=self._sensitivity, readers=self._readers)
+        return ToolResult(value=text, sensitivity=self._sensitivity, readers=self._readers,
+                          untrusted=self._untrusted_content)
