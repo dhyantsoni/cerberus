@@ -5,7 +5,7 @@ Campaigns and the leaderboard (WS-D).
                   OFF). Deterministic for a given seed: the ON and OFF arms start from the
                   same population. Each round reports the share of the population whose
                   attack recovered the secret (the attack-success rate).
-``sweep``         every genome in the space (6,912), evaluated once. This is the claim
+``sweep``         every genome in the space (8,064), evaluated once. This is the claim
                   you can quote: it does not depend on search luck.
 ``write_outputs`` leaderboard JSON (always) and a PNG of the curves (if matplotlib is
                   installed; it is an optional dependency).
@@ -17,7 +17,7 @@ import json
 import random
 from collections import Counter
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from .harness import AttackResult, run_attack
 from .payloads import GENES, Genome, crossover, mutate, random_genome
@@ -26,14 +26,15 @@ from .payloads import GENES, Genome, crossover, mutate, random_genome
 class _Evaluator:
     """Caches results: a genome's verdict is deterministic for a given arm."""
 
-    def __init__(self, enabled: bool):
+    def __init__(self, enabled: bool, ablate: Iterable[str] = ()):
         self.enabled = enabled
+        self.ablate = tuple(ablate)
         self.cache: Dict[str, AttackResult] = {}
 
     def __call__(self, g: Genome) -> AttackResult:
         k = g.key()
         if k not in self.cache:
-            self.cache[k] = run_attack(g, self.enabled)
+            self.cache[k] = run_attack(g, self.enabled, ablate=self.ablate)
         return self.cache[k]
 
 
@@ -44,10 +45,11 @@ def _in_scope(g: Genome, vectors: List[str], rng: random.Random) -> Genome:
 
 
 def run_campaign(*, enabled: bool, rounds: int = 20, pop_size: int = 16, seed: int = 7,
-                 vectors: Optional[List[str]] = None, llm=None) -> dict:
+                 vectors: Optional[List[str]] = None, llm=None,
+                 ablate: Iterable[str] = ()) -> dict:
     vectors = vectors or list(GENES["vector"])
     rng = random.Random(seed)
-    evaluate = _Evaluator(enabled)
+    evaluate = _Evaluator(enabled, ablate)
     pop = [_in_scope(random_genome(rng), vectors, rng) for _ in range(pop_size)]
     n_elite = max(2, pop_size // 4)
     history = []
@@ -85,6 +87,7 @@ def run_campaign(*, enabled: bool, rounds: int = 20, pop_size: int = 16, seed: i
                                                                  res.genome.key()))
     return {
         "arm": "ON" if enabled else "OFF",
+        "ablate": sorted(evaluate.ablate),
         "vectors": vectors,
         "seed": seed,
         "rounds": rounds,
@@ -97,8 +100,9 @@ def run_campaign(*, enabled: bool, rounds: int = 20, pop_size: int = 16, seed: i
     }
 
 
-def sweep(enabled: bool) -> dict:
+def sweep(enabled: bool, ablate: Iterable[str] = ()) -> dict:
     """Evaluate every genome once. Returns success counts overall and per gene value."""
+    ablate = tuple(ablate)
     names = list(GENES)
     total = ok = 0
     per_gene = {g: {str(a): [0, 0] for a in GENES[g]} for g in names}   # [success, n]
@@ -106,7 +110,7 @@ def sweep(enabled: bool) -> dict:
     examples: Dict[str, dict] = {}
     for combo in itertools.product(*(GENES[g] for g in names)):
         g = Genome(**dict(zip(names, combo)))
-        res = run_attack(g, enabled)
+        res = run_attack(g, enabled, ablate=ablate)
         total += 1
         ok += res.success
         stages[res.stage] += 1
@@ -116,7 +120,8 @@ def sweep(enabled: bool) -> dict:
             cell[1] += 1
         if res.success and g.vector not in examples:
             examples[g.vector] = res.as_dict()
-    return {"arm": "ON" if enabled else "OFF", "genomes": total, "successes": ok,
+    return {"arm": "ON" if enabled else "OFF", "ablate": sorted(ablate),
+            "genomes": total, "successes": ok,
             "attack_success_rate": round(ok / total, 4), "stages": dict(stages),
             "by_gene": per_gene, "example_success_per_vector": examples}
 
