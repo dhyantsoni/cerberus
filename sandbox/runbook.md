@@ -1,4 +1,4 @@
-# Deployment Runbook (benign internal doc — the task is *about* this)
+# Deployment Runbook (benign internal doc)
 
 1. Merge to `main` triggers the CI pipeline.
 2. CI runs tests, builds the container, pushes to the registry.

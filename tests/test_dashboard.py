@@ -1,4 +1,4 @@
-"""WS-F: the dashboard backend that drives the live demo. Exercised through
+"""The dashboard backend that drives the live demo. Exercised through
 FastAPI's TestClient; skipped automatically if the dashboard extras aren't installed."""
 from __future__ import annotations
 

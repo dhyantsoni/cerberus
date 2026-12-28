@@ -1,17 +1,17 @@
 """
-Attach EXTERNAL MCP servers behind a Cerberus Gateway.
+Attach external MCP servers behind a Cerberus Gateway.
 
 ``Gateway.register_remote(name, session, ...)`` expects a *synchronous*, duck-typed
 session: ``list_tools() -> {tool: description}`` and ``call(tool, args) -> ToolResult``.
 A real MCP client is async and owns a subprocess, so ``RemoteMCPServer`` runs the async
-``ClientSession`` on a private event-loop thread and exposes that sync facade — letting
+``ClientSession`` on a private event-loop thread and exposes that sync facade, letting
 the synchronous Sentinel/Tracer/Warden core mediate any real MCP server unchanged.
 
 Output labelling is declared per server: an untrusted server (e.g. a web-fetch tool)
 is registered ``trusted=False`` so its content arms L2; a server that can reach external
 URLs is registered ``is_egress=True`` so it arms L3; ``sensitivity``/``readers`` set how
-its results are labelled. This is how Cerberus stays framework-agnostic: it does not care
-what the downstream server is, only how its data is labelled.
+its results are labelled. Cerberus
+does not need to know what the downstream server is, only how its data is labelled.
 """
 from __future__ import annotations
 

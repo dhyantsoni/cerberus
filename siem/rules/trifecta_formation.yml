@@ -1,7 +1,7 @@
 title: Lethal Trifecta Formation
 id: cerb-0001
 status: stable
-description: A single agent tool call combined private-data access, untrusted influence, and external egress — the lethal trifecta. Cerberus blocked it; this is the audit detection.
+description: A single agent tool call combined private-data access, untrusted influence, and external egress (the lethal trifecta). Check the receipt for the decision that was made.
 author: Cerberus
 date: 2026/06/18
 references:

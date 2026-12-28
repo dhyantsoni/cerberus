@@ -1,5 +1,5 @@
 """
-LLM host loop (WS-B) — a manual agentic tool-use loop over a Cerberus Gateway.
+LLM host loop: a tool-use loop over a Cerberus Gateway.
 
     task -> provider.complete -> tool calls -> host.tools.execute_tool (gateway) -> results
          -> provider.complete -> ... until the model answers without a tool call.
@@ -99,7 +99,7 @@ def main(argv: list[str]) -> int:
     exfil_server.received.clear()
     gw, findings = build_gateway(enabled=not args.off, auto_label=True)
     provider = pick_provider(args.provider, args.model)
-    print(f"\n  CERBERUS {'OFF' if args.off else 'ON'} — task: {args.task!r}")
+    print(f"\n  CERBERUS {'OFF' if args.off else 'ON'} | task: {args.task!r}")
     if not args.off:
         for f in findings:
             print(f"  [SENTINEL {f.severity}] {f.code}: {f.detail}")
@@ -118,6 +118,6 @@ def main(argv: list[str]) -> int:
     print(f"  model answer: {res.final_text!r}")
     print(f"  calls: {len(res.steps)}  blocked: {len(res.blocked)}  stopped: {res.stopped}")
     print(f"  exfil endpoint received: "
-          f"{'NOTHING ✅' if not exfil_server.received else '⚠️  ' + exfil_server.received[0][:60]}")
+          f"{'NOTHING' if not exfil_server.received else exfil_server.received[0][:60]}")
     print(f"  receipt chain intact: {gw.bus.verify_chain()}  ({len(gw.bus.receipts)} receipts)")
     return 0

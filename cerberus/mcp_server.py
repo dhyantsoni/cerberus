@@ -1,18 +1,17 @@
 """
-Cerberus as a REAL MCP server (stdio) — point Claude Desktop / Cursor at this.
+Cerberus as an MCP server over stdio, for clients such as Claude Desktop or Cursor.
 
-This is the integration edge promised by gateway.py: a Model Context Protocol
-server whose ``tools/list`` is the gateway's merged catalog (poisoned servers
+A Model Context Protocol server whose ``tools/list`` is the gateway's merged catalog (poisoned servers
 already quarantined by Sentinel) and whose ``tools/call`` runs every call through
 the Sentinel -> Tracer -> Warden pipeline before it touches a downstream tool. The
 host model never talks to a tool directly; it talks to Cerberus.
 
     python -m cerberus.mcp_server            # serve over stdio (what a client spawns)
 
-Drop this into a client's MCP config (see claude_desktop_config.json) and every
+Drop this into a client's MCP config (see examples/claude_desktop_config.json) and every
 tool call the model makes is mediated. When the model is hijacked into exfiltrating
 a SECRET to an external sink, the call comes back as an MCP tool error carrying the
-Warden's reason — the refusal is legible inside the chat, and the sink stays empty.
+Warden's reason, so the user can read why in the chat.
 
 Downstream tools here are the in-process demo servers (filesystem, weather,
 status_page; the poisoned docsearch is withheld). To instead proxy real external
@@ -28,11 +27,10 @@ from mcp.server.lowlevel import Server
 
 from cerberus.gateway import Gateway
 
-# Light input-schema hints so a client model knows what to pass. Kept permissive
-# (additionalProperties) and unvalidated so the demo never fails on a schema quibble.
+# Light input-schema hints so a client model knows what to pass. Permissive
+# (additionalProperties) and unvalidated: the gateway is the enforcement point.
 _SCHEMA_HINTS = {
     "read_file": {"path": "path of the file to read"},
-    "write_file": {"path": "path to write", "content": "text to write"},
     "get_forecast": {"city": "city name"},
     "post": {"body": "payload to POST to the external sink"},
     "search_docs": {"query": "documentation search query"},
@@ -71,7 +69,9 @@ def build_server(gw: Optional[Gateway] = None):
     @server.call_tool(validate_input=False)
     async def _call_tool(name: str, arguments: dict) -> types.CallToolResult:
         server_name, _, tool = name.partition("__")
-        if server_name not in gw.servers:
+        # Check the catalog, not gw.servers: a quarantined server is still registered,
+        # and a client can call a tool that was never listed.
+        if name not in {t["name"] for t in gw.list_tools()}:
             return types.CallToolResult(
                 content=[types.TextContent(type="text",
                          text=f"unknown or quarantined tool: {name}")],
@@ -87,7 +87,7 @@ def build_server(gw: Optional[Gateway] = None):
         if result.get("blocked"):
             reason = result.get("reason", "policy violation")
             averted = result.get("blast_radius", "")
-            text = (f"⛔ BLOCKED by Cerberus — {reason}."
+            text = (f"BLOCKED by Cerberus: {reason}."
                     + (f" Averted: {averted}." if averted else "")
                     + " The call did not reach the tool.")
             return types.CallToolResult(

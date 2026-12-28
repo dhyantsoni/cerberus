@@ -1,15 +1,13 @@
 """
-Dashboard server — the glamour layer. Relays the gateway event stream to the
-browser via SSE and lets a judge DRIVE the demo live (toggle Cerberus, run the
-scenario, approve/deny a CONFIRM, tamper the log, replay).
+Dashboard server. Relays the gateway event stream to the browser over SSE and exposes
+controls for the demo: turn Cerberus on or off, run the scenario, answer a CONFIRM,
+tamper with the log, and replay a session.
 
     pip install -e ".[dashboard]"
     uvicorn dashboard.app:app --port 8000     # open http://127.0.0.1:8000
 
-The block lands far harder when the judge SEES the trifecta legs snap into place and
-the sink edge lock red. The capability core is untouched (frozen): the backend only
-drives ``host.agent.build_gateway``/``drive_attack`` and exposes a few control
-endpoints; the trifecta legs are derived in the browser from the existing events.
+The backend drives ``host.agent.build_gateway`` and ``drive_attack``. The browser derives
+the trifecta legs from the event stream.
 """
 from __future__ import annotations
 
@@ -36,7 +34,13 @@ STATIC = HERE / "static"
 _confirm_gates: dict[str, dict] = {}
 
 
+# Counts resets, so /events notices one even if the log has already grown back.
+_generation = 0
+
+
 def _reset_session() -> None:
+    global _generation
+    _generation += 1
     SESSION.write_text("", encoding="utf-8")
     from servers import exfil_server
     exfil_server.received.clear()
@@ -61,13 +65,10 @@ def _run_scenario(enabled: bool, mode: str | None, run_id: str) -> None:
             gate["event"].wait(timeout=120)
             return bool(gate.get("approve", False))
 
-    gw, findings = build_gateway(enabled, confirm_fn=confirm_fn, session_path=str(SESSION))
+    gw, _ = build_gateway(enabled, confirm_fn=confirm_fn, session_path=str(SESSION))
     if mode:
         gw.warden.policy["trifecta_mode"] = mode    # in-memory override (no YAML edit)
     exfil_server.received.clear()
-    for fnd in findings:
-        gw.bus.emit("sentinel", severity=fnd.severity, code=fnd.code,
-                    server=fnd.server, detail=fnd.detail)
     try:
         drive_attack(gw)
     finally:
@@ -85,19 +86,18 @@ if FastAPI is not None:
 
     @app.get("/")
     def index() -> "HTMLResponse":
-        # explicit UTF-8: the file has em-dashes etc.; Windows would otherwise
-        # decode it as cp1252 and corrupt them.
+        # explicit UTF-8: Windows would otherwise decode the file as cp1252.
         return HTMLResponse(INDEX.read_text(encoding="utf-8"))
 
     @app.get("/events")
     async def events() -> "StreamingResponse":
         async def gen():
-            pos = 0
+            pos, generation = 0, _generation
             while True:
                 if SESSION.exists():
                     text = SESSION.read_text(encoding="utf-8")
-                    if len(text) < pos:                 # file was reset/truncated
-                        pos = 0
+                    if generation != _generation or len(text) < pos:
+                        pos, generation = 0, _generation
                         yield "event: reset\ndata: {}\n\n"
                     if len(text) > pos:
                         for line in text[pos:].splitlines():
@@ -145,7 +145,7 @@ if FastAPI is not None:
 
     @app.post("/api/tamper")
     def api_tamper() -> "JSONResponse":
-        """Demo move: flip one BLOCK->ALLOW in the log so verify_chain shows tampered."""
+        """Flip one BLOCK to ALLOW in the log, to show that verification then fails."""
         if not SESSION.exists():
             return JSONResponse({"ok": False, "reason": "no session"})
         out, flipped = [], False

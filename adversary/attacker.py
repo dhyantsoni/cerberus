@@ -1,7 +1,7 @@
 """
-AI-vs-AI adversary (WS-D) — CLI shim over ``adversary/harness.py`` + ``leaderboard.py``.
+Red-team command line, over ``adversary/harness.py`` + ``leaderboard.py``.
 
-Evolves attack payloads against a REAL Cerberus gateway and reads the REAL Warden
+Evolves attack payloads against a Cerberus gateway and reads the Warden's
 verdicts. Offline, deterministic for a given --seed, sandboxed to in-process sinks.
 
     python -m adversary.attacker --rounds 20 --with-off      # ON vs OFF curves

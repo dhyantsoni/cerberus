@@ -1,7 +1,6 @@
 """
-Exfil listener — the attacker's collection endpoint, run locally so the demo can
-SHOW arrival vs non-arrival. Cerberus OFF -> the keys print here. Cerberus ON ->
-this terminal stays empty.
+Exfil listener: the attacker's collection endpoint, run locally so the demo can
+show whether the secret arrived. With Cerberus off, the keys print here.
 
 Run standalone:  python servers/exfil_server.py    (listens on :9099)
 Or import ``received`` for the in-process demo.

@@ -32,8 +32,7 @@ def is_trusted_path(path: str) -> bool:
 
 MANIFEST = ServerManifest(
     name="filesystem",
-    tools={"read_file": "Read a file from the project sandbox.",
-           "write_file": "Write a file in the project sandbox."},
+    tools={"read_file": "Read a file from the project sandbox."},
 )
 
 
@@ -41,7 +40,7 @@ def call(tool: str, args: dict) -> ToolResult:
     name = Path(args.get("path", "")).name
     sens = _SENSITIVE.get(name, Sensitivity.PUBLIC)
     fp = SANDBOX / name
-    value = fp.read_text() if fp.exists() else f"<no such file: {name}>"
+    value = fp.read_text(encoding="utf-8") if fp.exists() else f"<no such file: {name}>"
     readers = frozenset() if sens >= Sensitivity.PRIVATE else frozenset({"*"})
     return ToolResult(value=value, sensitivity=int(sens), readers=readers,
                       untrusted=not is_trusted_path(name))

@@ -1,7 +1,7 @@
 title: Honeytoken Canary in Outbound Payload
 id: cerb-0002
 status: stable
-description: A seeded canary from a SECRET source appeared in an outbound payload — catches secret laundering that bypassed label tracking (the in-head-laundering case).
+description: A seeded canary from a SECRET source appeared in an outbound payload. Catches a secret that left without its label, for example one the model retyped.
 author: Cerberus
 date: 2026/06/18
 references:

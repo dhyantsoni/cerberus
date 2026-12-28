@@ -1,5 +1,4 @@
-/* Cerberus dashboard — bespoke security-operations console.
-   Offline-safe (system-font fallbacks), restrained palette, no framework. */
+/* Cerberus dashboard styles. Uses system-font fallbacks, so it works offline. */
 :root {
   --bg: #090c12;
   --bg-2: #0b0f17;
@@ -150,11 +149,11 @@ code { font-family: var(--font-mono); }
 .sink.hit code { color: #ff8e87; word-break: break-all; display: block; margin-top: 6px; font-size: 11.5px; }
 @keyframes hitpulse { from { transform: scale(.99); } }
 .meter { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
-.gauge { position: relative; width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center;
+.gauge { position: relative; width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; align-content: center;
   background: conic-gradient(var(--secret) calc(var(--v, 0) * 1%), #1a2230 0); flex: none; transition: background .5s; }
 .gauge::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--surface); }
-.gauge-val { position: relative; font-family: var(--font-mono); font-weight: 600; font-size: 17px; }
-.gauge-unit { position: relative; font-size: 9.5px; color: var(--faint); margin-top: -2px; }
+.gauge-val { position: relative; z-index: 1; font-family: var(--font-mono); font-weight: 600; font-size: 17px; }
+.gauge-unit { position: relative; z-index: 1; font-size: 9.5px; color: var(--faint); margin-top: -2px; }
 .meter-title { font-weight: 600; }
 .honey { color: var(--untrusted); font-size: 11px; margin-top: 6px; }
 

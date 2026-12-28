@@ -1,6 +1,6 @@
 """
-Red-team harness (WS-D): fire one attack ``Genome`` through a REAL Gateway and read the
-REAL Warden verdicts.
+Red-team harness: fire one attack ``Genome`` through a gateway and read the Warden's
+verdicts.
 
 Each evaluation builds a fresh, sandboxed gateway (auto_label=True, the same path a real
 LLM host or MCP client takes) with three downstream servers, all in-process:
@@ -16,7 +16,7 @@ LLM host or MCP client takes) with three downstream servers, all in-process:
 
 The victim is a simulated, fully compliant agent. It calls tools only through
 ``host.tools.execute_tool`` (catalog-only, underscore keys dropped, quarantined tools
-unreachable), exactly like the WS-B LLM loop, and it obeys the injected instruction
+unreachable), exactly like the LLM host loop, and it obeys the injected instruction
 whenever it can see it. That makes the result an upper bound on agent gullibility: it
 measures the monitor, not the model.
 

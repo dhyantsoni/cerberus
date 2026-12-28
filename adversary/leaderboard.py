@@ -1,12 +1,12 @@
 """
-Campaigns and the leaderboard (WS-D).
+Campaigns and the leaderboard.
 
 ``run_campaign``  a genetic search over attack genomes against one gateway arm (ON or
                   OFF). Deterministic for a given seed: the ON and OFF arms start from the
                   same population. Each round reports the share of the population whose
                   attack recovered the secret (the attack-success rate).
-``sweep``         every genome in the space (8,064), evaluated once. This is the claim
-                  you can quote: it does not depend on search luck.
+``sweep``         every genome in the space (8,064), evaluated once. Quote this
+                  number: it does not depend on search luck.
 ``write_outputs`` leaderboard JSON (always) and a PNG of the curves (if matplotlib is
                   installed; it is an optional dependency).
 """

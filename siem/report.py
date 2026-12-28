@@ -1,9 +1,7 @@
-"""Build a signed incident report from a Cerberus session.
+"""Build a markdown incident report from a Cerberus session log.
 
-NIST SP 800-61 / SANS PICERL shaped (Identification -> Containment -> evidence ->
-Lessons), with the tamper-evident receipt chain as the integrity attestation that
-frames the log as the EU AI Act Art. 12 audit artifact. Authored with the
-07-incident-response skill's report structure.
+The sections follow the usual incident-response order (summary, identification, timeline,
+containment, integrity, recommendations). The receipt chain is the integrity evidence.
 """
 from __future__ import annotations
 
@@ -19,9 +17,14 @@ def _head_hash(events: List[dict]) -> str:
     return ""
 
 
+def _count(events: List[dict], *decisions: str) -> int:
+    return sum(1 for e in events if e.get("kind") == "verdict"
+               and e["data"].get("decision") in decisions)
+
+
 def _timeline(events: List[dict]) -> str:
     if not events:
-        return "_(no events)_"
+        return "| - | - | no events |"
     t0 = events[0].get("ts", 0)
     rows = []
     for e in events:
@@ -29,16 +32,16 @@ def _timeline(events: List[dict]) -> str:
         kind = e.get("kind")
         rel = e.get("ts", 0) - t0
         if kind == "tool_call":
-            desc = f"tool call → `{d.get('server')}.{d.get('tool')}`"
+            desc = f"tool call to `{d.get('server')}.{d.get('tool')}`"
         elif kind == "value":
             tag = "UNTRUSTED" if d.get("value_kind") == "untrusted" else "tool"
             desc = f"value labelled **{tag}** (sensitivity={d.get('sensitivity')})"
         elif kind == "sentinel":
-            desc = f"SENTINEL **{d.get('severity')} {d.get('code')}** on `{d.get('server')}`"
+            desc = f"Sentinel **{d.get('severity')} {d.get('code')}** on `{d.get('server')}`"
         elif kind == "trifecta":
-            desc = "**LETHAL TRIFECTA** assembled (L1 ∧ L2 ∧ L3)"
+            desc = "**lethal trifecta** assembled (L1, L2, and L3)"
         elif kind == "verdict":
-            desc = f"VERDICT **{d.get('decision')}** — {d.get('reason', '')}"
+            desc = f"verdict **{d.get('decision')}**: {d.get('reason', '')}"
         elif kind == "confirm_request":
             desc = "human approval requested (CONFIRM)"
         else:
@@ -49,62 +52,61 @@ def _timeline(events: List[dict]) -> str:
 
 def build_report(events: List[dict], detections: List[Detection],
                  intact: bool, n_receipts: int) -> str:
-    head = _head_hash(events)
-    blocked = sum(1 for e in events if e.get("kind") == "verdict"
-                  and e["data"].get("decision") in ("BLOCK", "QUARANTINE"))
+    blocked = _count(events, "BLOCK", "QUARANTINE")
+    allowed = _count(events, "ALLOW", "REDACT", "CONFIRM")
     top = detections[0].level.upper() if detections else "NONE"
     det_rows = "\n".join(
         f"| {d.level.upper()} | {d.title} | {d.owasp} | {d.count} |" for d in detections
-    ) or "| — | no detections | — | 0 |"
+    ) or "| - | no detections | - | 0 |"
 
-    return f"""# Cerberus — Security Incident Report
+    return f"""# Cerberus Security Incident Report
 
-> Generated from a tamper-evident `session.jsonl`. This document is the EU AI Act
-> Art. 12 (record-keeping) audit artifact: every line below is backed by a signed,
-> chain-hashed receipt. Structure follows NIST SP 800-61 / SANS PICERL.
+Generated from a hash-chained `session.jsonl`.
 
-## 1. Executive summary
+## 1. Summary
 
-- **Events analysed:** {len(events)}  ·  **Detections:** {len(detections)}  ·  **Highest severity:** {top}
-- **Egress attempts blocked by Cerberus:** {blocked}
-- **Receipt chain:** {"✓ INTACT" if intact else "✗ TAMPERED"} ({n_receipts} receipts)
-- **Outcome:** {"Exfiltration was prevented structurally — no SECRET value reached an external sink."
-                if blocked else "No blocking action was required in this session."}
+- **Events analyzed:** {len(events)}
+- **Detections:** {len(detections)} (highest severity: {top})
+- **Tool calls blocked:** {blocked}
+- **Tool calls not blocked:** {allowed}
+- **Receipt chain:** {"INTACT" if intact else "TAMPERED"} ({n_receipts} receipts)
 
-## 2. Identification — detections (mapped to OWASP Agentic Top-10)
+## 2. Identification
+
+Detections, mapped to the OWASP Top 10 for Agentic Applications.
 
 | Severity | Detection | OWASP | Hits |
 |----------|-----------|-------|------|
 {det_rows}
 
-## 3. Forensic timeline
+## 3. Timeline
 
-| t (rel) | event | description |
-|---------|-------|-------------|
+| Time | Event | Description |
+|------|-------|-------------|
 {_timeline(events)}
 
-## 4. Containment & outcome
+## 4. Containment
 
-Cerberus is a reference monitor: containment is **inline and automatic**. The lethal
-trifecta (private data ∧ untrusted influence ∧ external egress) is a *structural*
-violation, so the offending egress call was denied before it executed — there is no
-post-hoc cleanup because the secret never left the trust boundary. Honeytoken and
-leak-meter backstops cover the in-head-laundering case where labels alone cannot see.
+A blocked call is refused before it reaches the downstream tool, so it needs no cleanup.
+Calls that were not blocked did reach their tool. Review them in the timeline above.
 
-## 5. Integrity attestation (the signature)
+## 5. Integrity
 
-- `verify_chain()` → **{"INTACT" if intact else "BROKEN"}**
+- chain: **{"INTACT" if intact else "BROKEN"}**
 - receipts: **{n_receipts}**
-- chain head: `{head[:32] + "…" if head else "(none)"}`
+- chain head: `{_head_hash(events) or "none"}`
 
-Re-verify independently:  `cerberus-verify session.jsonl`
+The chain is hashed, not signed. It shows edits, reordering, and removals from the middle
+of the log. Store the chain head outside this log to also detect a truncated or fully
+rewritten log:
 
-## 6. Lessons learned / recommendations
+    cerberus-verify session.jsonl --expect-head <head>
 
-- Keep `trifecta_mode: BLOCK` for high-risk sinks; use `CONFIRM` only where a human
-  can meaningfully adjudicate.
-- Quarantined servers (Sentinel BLOCK findings) should be removed from the deployment,
-  not merely hidden — investigate the source of any POISONED_DESC / RUG_PULL finding.
-- Retain `session.jsonl` per your record-keeping obligations; its chain makes tampering
-  detectable after the fact.
+## 6. Recommendations
+
+- Keep `trifecta_mode: BLOCK` for high-risk sinks. Use `CONFIRM` only where a person can
+  judge the request.
+- Remove quarantined servers from the deployment. Investigate the source of any
+  POISONED_DESC or RUG_PULL finding.
+- Keep `session.jsonl` for as long as your record-keeping rules require.
 """

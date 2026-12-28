@@ -1,5 +1,5 @@
 """
-AgentDojo harness — thin CLI shim. The implementation lives in:
+AgentDojo command line. The implementation lives in:
 
     eval/adapter.py   CerberusRuntime: AgentDojo tool calls -> Gateway.handle_call + labels
     eval/runner.py    ground-truth replay (no LLM) and the model-in-the-loop hook

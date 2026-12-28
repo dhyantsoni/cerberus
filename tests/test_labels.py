@@ -1,4 +1,4 @@
-"""The lattice is the trust anchor — these properties must hold or the model is wrong."""
+"""The lattice is the trust anchor: these properties must hold or the model is wrong."""
 from __future__ import annotations
 
 from cerberus.labels import (

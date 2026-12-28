@@ -1,4 +1,4 @@
-"""WS-D red-team loop: transforms, the real-gateway harness, campaigns, and the CLI."""
+"""Red-team loop: transforms, the gateway harness, campaigns, and the CLI."""
 from __future__ import annotations
 
 import itertools

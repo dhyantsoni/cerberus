@@ -1,7 +1,7 @@
 """
 Capability labels + the security lattice.
 
-This is the intellectual core of Cerberus. Every *value* that flows through a
+Every *value* that flows through a
 tool call (a string, blob, or structured field) carries a ``Capability``. When
 values combine into a tool-call argument, labels join along a lattice:
 
@@ -9,9 +9,8 @@ values combine into a tool-call argument, labels join along a lattice:
     sensitivity -> most-sensitive wins   (join)
     readers     -> intersection          (meet, "narrow the ACL")
 
-This is standard information-flow control (IFC). It is what separates Cerberus
-from regex/LLM-classifier scanners: we do not *detect* injection, we make
-exfiltration of a labelled value to a disallowed sink a structural violation.
+This is standard information-flow control (IFC). Cerberus does not try to detect
+injected text. It checks whether a labelled value may flow to a given sink.
 
 Refs: CaMeL (arXiv:2503.18813), Microsoft FIDES (arXiv:2505.23643),
 "Permissive Information-Flow Analysis for LLMs" (arXiv:2410.03055).
@@ -73,8 +72,7 @@ class Capability:
                    add_readers: FrozenSet[str] | None = None) -> "Capability":
         """Explicit, policy-authorised downgrade (e.g. user approved sending file X).
 
-        Keeps false positives down and is a clean concept to cite. Declassification
-        is the *only* sanctioned way a label gets weaker; everything else joins up.
+        Declassification is the only way a label gets weaker. Everything else joins up.
         """
         readers = self.readers | (add_readers or frozenset())
         return replace(

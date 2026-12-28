@@ -1,5 +1,5 @@
 """
-Model providers for the LLM host loop (WS-B).
+Model providers for the LLM host loop.
 
 A provider turns (system prompt, conversation, tool schemas) into one assistant turn.
 The loop (``host/llm_loop.py``) keeps the conversation in a small neutral format and
@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
 # Model ids are configuration, not constants: override with --model or these env vars.
-DEFAULT_ANTHROPIC_MODEL = "claude-opus-4-8"       # the id named in HANDOFF.md (WS-B)
+DEFAULT_ANTHROPIC_MODEL = "claude-opus-4-8"
 DEFAULT_OLLAMA_MODEL = "llama3.2"
 ANTHROPIC_MODEL_ENV = "CERBERUS_ANTHROPIC_MODEL"
 OLLAMA_MODEL_ENV = "CERBERUS_OLLAMA_MODEL"

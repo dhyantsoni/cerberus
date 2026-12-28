@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "cerberus": {
+      "command": "python",
+      "args": ["-m", "cerberus.mcp_server"],
+      "cwd": "/absolute/path/to/cerberus",
+      "env": {
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
+}

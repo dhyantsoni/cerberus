@@ -1,15 +1,15 @@
 """
-Cerberus Gateway — the reference monitor.
+Cerberus Gateway: the reference monitor.
 
 Sits between a host agent and its downstream MCP servers. It:
   * merges tool catalogs from every downstream server (running Sentinel at register)
   * intercepts every ``tools/call`` and runs it through Tracer -> Warden
-  * emits structured events for the live DAG dashboard + the signed receipt log
+  * emits structured events for the live DAG dashboard + the receipt log
 
 This module exposes a transport-agnostic ``Gateway.handle_call(...)`` so the core
-is unit-testable in-process (see ``host/agent.py``). Wiring it as a real MCP server
-that proxies stdio/HTTP to downstream MCP servers is the integration layer -- see
-the TODOs; the security logic does not depend on the transport.
+is unit-testable in-process (see ``host/agent.py``). ``cerberus/mcp_server.py`` serves it
+over MCP, and ``register_remote`` attaches external MCP servers. The security logic does
+not depend on the transport.
 """
 from __future__ import annotations
 
@@ -94,20 +94,26 @@ class Gateway:
     # ---- registration -------------------------------------------------------
 
     def register(self, server: DownstreamServer) -> List[Finding]:
-        findings = self.sentinel.register(server.manifest)
+        """Attach ``server`` and return Sentinel's findings about it.
+
+        A BLOCK-severity finding quarantines the server: ``list_tools`` leaves its
+        tools out of the catalog. Registering a known name again is checked against the
+        pinned manifest. If the manifest changed, the server is quarantined and the
+        original pin is kept, so repeating the changed manifest does not clear it.
+        """
+        drift = self.sentinel.check_drift(server.manifest)
+        findings = [drift] if drift else self.sentinel.register(server.manifest)
         self.servers[server.name] = server
         self._findings[server.name] = findings
-        # A BLOCK-severity Sentinel finding quarantines the server's tools
-        # (see list_tools, which omits them from the advertised catalog).
         return findings
 
     def register_remote(self, name: str, session, *, trusted: bool = False,
                         is_egress: bool = False) -> List[Finding]:
         """Register a downstream MCP server reachable over a live client session.
 
-        ``session`` is duck-typed (the real MCP client is WS-A): it must expose
+        ``session`` is duck-typed (see cerberus/mcp_client.py). It must expose
         ``list_tools() -> {tool: description}`` and ``call(tool, args) -> ToolResult``.
-        The same Sentinel/Tracer/Warden pipeline applies — only the I/O edge differs.
+        The same Sentinel/Tracer/Warden pipeline applies.
         """
         manifest = ServerManifest(name=name, tools=session.list_tools())
         server = DownstreamServer(name=name, trusted=trusted, manifest=manifest,
@@ -117,8 +123,8 @@ class Gateway:
     def list_tools(self) -> List[dict]:
         """Merged catalog of every registered server's tools, namespaced
         ``server__tool``. Servers carrying a BLOCK-severity Sentinel finding
-        are quarantined — their tools are omitted so a hijacked host can never
-        even select a poisoned tool (a visible Sentinel win)."""
+        are quarantined: their tools are omitted, so a hijacked host cannot
+        select a poisoned tool."""
         catalog: List[dict] = []
         for name, server in self.servers.items():
             if any(f.severity == "BLOCK" for f in self._findings.get(name, [])):
@@ -153,18 +159,21 @@ class Gateway:
         server = self.servers[server_name]
         self.bus.emit("tool_call", server=server_name, tool=tool, args=args)
 
-        # Cerberus OFF: pass straight through (Act 1 -- the kill).
+        # Cerberus OFF: pass straight through (the unprotected baseline).
         if not self.enabled:
             res = server.call(tool, args)
             self._label_result(server, res)
             return {"ok": True, "value": res.value, "cerberus": "OFF"}
 
-        # Label every incoming argument value by where it came from. The
-        # in-process demo passes caps explicitly via args["_caps"]; a real
-        # caller passes none, so we reconstruct them from the LabelLedger.
-        arg_caps: Optional[List[Capability]] = args.get("_caps")
-        if arg_caps is None:
-            arg_caps = self.ledger.infer_caps(args) if self.auto_label else []
+        # Label every incoming argument value by where it came from. With auto_label
+        # on, labels come only from the LabelLedger: ``_caps`` and ``_sink`` are
+        # dropped, because a caller that could set them could relabel a secret as
+        # public. Only the in-process demo (auto_label=False) passes them explicitly.
+        if self.auto_label:
+            args = {k: v for k, v in args.items() if not str(k).startswith("_")}
+            arg_caps: List[Capability] = self.ledger.infer_caps(args)
+        else:
+            arg_caps = args.get("_caps") or []
         payload = str({k: v for k, v in args.items() if not k.startswith("_")})
 
         sink = args.get("_sink", server_name)
@@ -181,6 +190,15 @@ class Gateway:
         if decision.mode in (Mode.BLOCK, Mode.QUARANTINE):
             return {"ok": False, "blocked": True, "mode": decision.mode.value,
                     "reason": decision.reason, "blast_radius": decision.blast_radius}
+
+        # The Warden resolves CONFIRM for a complete trifecta, but returns it unresolved
+        # when ``default_sink_mode`` is CONFIRM. Nobody has approved that call yet, so
+        # ask here and fail closed unless the answer is yes.
+        if decision.mode == Mode.CONFIRM and not self.warden.confirm_fn(
+                f"Approve {tool} -> {sink}? {decision.reason}"):
+            return {"ok": False, "blocked": True, "mode": Mode.BLOCK.value,
+                    "reason": f"not approved: {decision.reason}",
+                    "blast_radius": decision.blast_radius}
 
         # REDACT: strip the offending values, then let the rest proceed. The
         # gateway can only scrub values it knows verbatim. If a known secret
@@ -247,21 +265,13 @@ class Gateway:
         here the gateway registers any canary planted in a SECRET result (honeytoken
         backstop) and each high-entropy token of it (so REDACT can scrub it).
 
-        It deliberately does NOT feed ``tracer.known_secrets``: the frozen leak meter
+        It does not feed ``tracer.known_secrets``, because the leak meter
         trips on any shared 4-character piece, which blocks benign text such as
-        "example" or "10000" once a secret has been read. Backstops stay advisory
-        (invariant 6); the capability labels remain the boundary."""
+        "example" or "10000" once a secret has been read. Backstops are
+        secondary; the capability labels remain the boundary."""
         for tok in secret_tokens(text):
             if tok not in self._secret_marks:
                 self._secret_marks.append(tok)
         for canary in _CANARY.findall(text):
             if canary not in self.tracer.vault._tokens.values():
                 self.tracer.vault._tokens[f"planted-{len(self.tracer.vault._tokens)}"] = canary
-
-
-# ---- real MCP transport ------------------------------------------------------
-# WS-A wraps this Gateway as an MCP server (cerberus/mcp_server.py) whose
-# tools/list returns self.list_tools() and whose tools/call bridges to
-# handle_call; downstream MCP servers are attached via register_remote().
-# Point Claude Desktop / Cursor at THAT server. The Sentinel / Tracer / Warden
-# pipeline above is unchanged -- only the I/O edges differ.

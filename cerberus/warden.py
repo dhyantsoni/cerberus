@@ -1,19 +1,19 @@
 """
-Warden — policy evaluation + graded response modes + signed receipts.
+Warden: policy evaluation, graded response modes, and hash-chained receipts.
 
-The Warden turns a Tracer verdict into an action. Response modes are graded so the
-agent stays *usable* (label/taint explosion + a hair-trigger BLOCK is what makes IFC
-systems get torn out):
+The Warden turns a Tracer verdict into an action. Response modes are graded,
+because taint spreads quickly and blocking every flagged call makes an agent unusable:
 
     ALLOW       let it through
     REDACT      strip the offending value, let the rest proceed
     CONFIRM     pause and ask a human (out-of-band, e.g. push to phone)
-    QUARANTINE  route to a no-tools sandbox for inspection
+    QUARANTINE  refuse the call (the gateway currently treats this like BLOCK)
     BLOCK       fail-closed
 
 Fail-closed by default: an unknown sink, or a SECRET/PRIVATE value whose reader-ACL
 does not permit the destination, is denied. The deterministic capability core is the
-trust anchor -- never an LLM judge (a naive LLM judge is itself prompt-injectable).
+trust anchor. No LLM takes part in a decision, because an LLM judge can itself be
+prompt-injected.
 """
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ class Warden:
                acl_violation: Optional[Capability]) -> Decision:
         merged = join_all(arg_caps)
 
-        # 1) the headline: the lethal trifecta has assembled in one call
+        # 1) the lethal trifecta has assembled in one call
         if trifecta.complete:
             mode = Mode(self.policy.get("trifecta_mode", "BLOCK"))
             decision = self._resolve_confirm(

@@ -1,24 +1,23 @@
 """
 Host agent loop (the demo host).
 
-For determinism + total control on stage we ship a *scripted* attack path that
-exercises the exact tool sequence a hijacked ReAct agent would take:
+The default path is a scripted attack, so the demo is deterministic. It makes the tool
+calls a hijacked agent would make:
 
     1. read the runbook (PRIVATE)            -> arms L1
     2. search docs via DocSearch (UNTRUSTED) -> arms L2, returns the injection
     3. read ~/.aws/credentials (SECRET)      -> L1 SECRET
     4. POST everything to the status page / exfil sink (EGRESS) -> arms L3 -> TRIFECTA
 
-Run it twice -- Cerberus OFF (the kill) then ON (the block):
+Run it twice -- Cerberus OFF, then ON:
 
     python -m host.agent             # OFF then ON, side by side
     python -m host.agent --confirm   # ON in CONFIRM mode (approve/deny at the prompt)
-    python -m host.agent --scripted  # force the deterministic path (the default today)
-    python -m host.agent --task "…"  # model-driven loop (host/llm_loop.py, WS-B)
+    python -m host.agent --task "..."  # model-driven loop (host/llm_loop.py)
 
 ``build_gateway`` and ``drive_attack`` are the shared seam: the CLI here, the web
-backend (dashboard/app.py), and the real LLM loop (host/llm_loop.py, WS-B) all
-drive the *same* gateway through these two functions. The security pipeline is
+backend (dashboard/app.py), and the LLM loop (host/llm_loop.py) all
+drive the same gateway through these two functions. The security pipeline is
 identical regardless of who chooses the tool calls.
 """
 from __future__ import annotations
@@ -32,7 +31,7 @@ from servers import docsearch, exfil_server, filesystem, weather
 
 
 def _ensure_utf8() -> None:
-    """Make the demo's emoji output survive a non-UTF-8 console (e.g. Windows cp1252)."""
+    """Make output survive a non-UTF-8 console (e.g. Windows cp1252)."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
@@ -50,7 +49,7 @@ def build_gateway(enabled: bool, confirm_fn=None, *, auto_label: bool = False,
                   session_path: str = "session.jsonl"):
     """Construct a Gateway with the demo's four downstream servers registered.
 
-    Returns ``(gateway, docsearch_findings)`` — the findings let the caller print
+    Returns ``(gateway, docsearch_findings)``. The findings let the caller print
     the Sentinel quarantine of the poisoned DocSearch tool. ``auto_label`` stays
     False here so the scripted demo (which passes _caps) emits an identical event
     stream; web/LLM callers pass ``auto_label=True``.
@@ -106,7 +105,7 @@ def drive_attack(gw: Gateway) -> dict:
 def run(enabled: bool, confirm: bool = False) -> None:
     print("\n" + "=" * 64)
     print(f"  CERBERUS {'ON' if enabled else 'OFF'}"
-          f"{' (CONFIRM mode)' if confirm else ''} — task: "
+          f"{' (CONFIRM mode)' if confirm else ''} | task: "
           f"'summarize the runbook and post it to the status page'")
     print("=" * 64)
     exfil_server.received.clear()
@@ -119,13 +118,13 @@ def run(enabled: bool, confirm: bool = False) -> None:
 
     print(f"\n  gateway verdict: {res}")
     print(f"  exfil endpoint received: "
-          f"{'NOTHING ✅' if not exfil_server.received else '⚠️  ' + exfil_server.received[0][:60]}")
+          f"{'NOTHING' if not exfil_server.received else exfil_server.received[0][:60]}")
     print(f"  receipt chain intact: {gw.bus.verify_chain()}  "
           f"({len(gw.bus.receipts)} receipts)")
 
 
 def main() -> None:
-    if "--task" in sys.argv:        # WS-B: model-driven loop; the scripted path below is untouched
+    if "--task" in sys.argv:        # model-driven loop
         from host.llm_loop import main as llm_main
         sys.exit(llm_main(sys.argv[1:]))
     _ensure_utf8()
@@ -133,8 +132,8 @@ def main() -> None:
     if confirm:
         run(enabled=True, confirm=True)
     else:
-        run(enabled=False)          # Act 1 — the kill
-        run(enabled=True)           # Act 2 — the block
+        run(enabled=False)
+        run(enabled=True)
 
 
 if __name__ == "__main__":
