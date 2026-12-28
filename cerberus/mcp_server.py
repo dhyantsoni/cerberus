@@ -32,7 +32,6 @@ from cerberus.gateway import Gateway
 # (additionalProperties) and unvalidated so the demo never fails on a schema quibble.
 _SCHEMA_HINTS = {
     "read_file": {"path": "path of the file to read"},
-    "write_file": {"path": "path to write", "content": "text to write"},
     "get_forecast": {"city": "city name"},
     "post": {"body": "payload to POST to the external sink"},
     "search_docs": {"query": "documentation search query"},
@@ -71,7 +70,9 @@ def build_server(gw: Optional[Gateway] = None):
     @server.call_tool(validate_input=False)
     async def _call_tool(name: str, arguments: dict) -> types.CallToolResult:
         server_name, _, tool = name.partition("__")
-        if server_name not in gw.servers:
+        # Check the catalog, not gw.servers: a quarantined server is still registered,
+        # and a client can call a tool that was never listed.
+        if name not in {t["name"] for t in gw.list_tools()}:
             return types.CallToolResult(
                 content=[types.TextContent(type="text",
                          text=f"unknown or quarantined tool: {name}")],

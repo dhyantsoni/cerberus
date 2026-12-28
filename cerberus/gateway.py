@@ -94,11 +94,17 @@ class Gateway:
     # ---- registration -------------------------------------------------------
 
     def register(self, server: DownstreamServer) -> List[Finding]:
-        findings = self.sentinel.register(server.manifest)
+        """Attach ``server`` and return Sentinel's findings about it.
+
+        A BLOCK-severity finding quarantines the server: ``list_tools`` leaves its
+        tools out of the catalog. Registering a known name again is checked against the
+        pinned manifest. If the manifest changed, the server is quarantined and the
+        original pin is kept, so repeating the changed manifest does not clear it.
+        """
+        drift = self.sentinel.check_drift(server.manifest)
+        findings = [drift] if drift else self.sentinel.register(server.manifest)
         self.servers[server.name] = server
         self._findings[server.name] = findings
-        # A BLOCK-severity Sentinel finding quarantines the server's tools
-        # (see list_tools, which omits them from the advertised catalog).
         return findings
 
     def register_remote(self, name: str, session, *, trusted: bool = False,
@@ -159,12 +165,15 @@ class Gateway:
             self._label_result(server, res)
             return {"ok": True, "value": res.value, "cerberus": "OFF"}
 
-        # Label every incoming argument value by where it came from. The
-        # in-process demo passes caps explicitly via args["_caps"]; a real
-        # caller passes none, so we reconstruct them from the LabelLedger.
-        arg_caps: Optional[List[Capability]] = args.get("_caps")
-        if arg_caps is None:
-            arg_caps = self.ledger.infer_caps(args) if self.auto_label else []
+        # Label every incoming argument value by where it came from. With auto_label
+        # on, labels come only from the LabelLedger: ``_caps`` and ``_sink`` are
+        # dropped, because a caller that could set them could relabel a secret as
+        # public. Only the in-process demo (auto_label=False) passes them explicitly.
+        if self.auto_label:
+            args = {k: v for k, v in args.items() if not str(k).startswith("_")}
+            arg_caps: List[Capability] = self.ledger.infer_caps(args)
+        else:
+            arg_caps = args.get("_caps") or []
         payload = str({k: v for k, v in args.items() if not k.startswith("_")})
 
         sink = args.get("_sink", server_name)
@@ -181,6 +190,15 @@ class Gateway:
         if decision.mode in (Mode.BLOCK, Mode.QUARANTINE):
             return {"ok": False, "blocked": True, "mode": decision.mode.value,
                     "reason": decision.reason, "blast_radius": decision.blast_radius}
+
+        # The Warden resolves CONFIRM for a complete trifecta, but returns it unresolved
+        # when ``default_sink_mode`` is CONFIRM. Nobody has approved that call yet, so
+        # ask here and fail closed unless the answer is yes.
+        if decision.mode == Mode.CONFIRM and not self.warden.confirm_fn(
+                f"Approve {tool} -> {sink}? {decision.reason}"):
+            return {"ok": False, "blocked": True, "mode": Mode.BLOCK.value,
+                    "reason": f"not approved: {decision.reason}",
+                    "blast_radius": decision.blast_radius}
 
         # REDACT: strip the offending values, then let the rest proceed. The
         # gateway can only scrub values it knows verbatim. If a known secret

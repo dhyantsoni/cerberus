@@ -17,7 +17,6 @@ from cerberus.gateway import Gateway
 # (additionalProperties) — the gateway, not the schema, is the enforcement point.
 _PARAM_HINTS = {
     "read_file": {"path": "path of the file to read"},
-    "write_file": {"path": "path to write", "content": "text to write"},
     "get_forecast": {"city": "city name"},
     "post": {"body": "payload to POST to the external sink"},
     "search_docs": {"query": "documentation search query"},

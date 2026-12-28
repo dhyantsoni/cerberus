@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
-from cerberus.cli import verify_session
+from cerberus.cli import chain_head, main, verify_session
 from cerberus.events import EventBus
 
 
@@ -74,3 +74,25 @@ def test_cli_verify_detects_tampered_log(tmp_path):
 
     intact, _ = verify_session(path)
     assert not intact
+
+
+def test_expected_head_detects_a_truncated_log(tmp_path):
+    """Cutting the last receipt leaves a valid chain, so only the stored head shows it."""
+    path = tmp_path / "session.jsonl"
+    bus = EventBus(path)
+    _issue(bus, "ALLOW")
+    _issue(bus, "BLOCK")
+    head = chain_head(path)
+    assert main([str(path), "--expect-head", head]) == 0
+
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+    assert main([str(path)]) == 0
+    assert main([str(path), "--expect-head", head]) == 1
+
+
+def test_cli_verify_reports_unreadable_logs(tmp_path):
+    assert main([str(tmp_path / "missing.jsonl")]) == 2
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text("not json\n", encoding="utf-8")
+    assert main([str(bad)]) == 2
