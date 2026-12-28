@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cerberus — runtime reference monitor</title>
+  <title>Cerberus | runtime reference monitor</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="/static/vendor/cytoscape.min.js"
           onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js';document.head.appendChild(s);"></script>
@@ -16,7 +17,7 @@
       </div>
       <div class="brand-text">
         <h1>Cerberus</h1>
-        <p>runtime reference monitor — it makes prompt-injection exfiltration structurally impossible</p>
+        <p>runtime reference monitor for AI agents</p>
       </div>
     </div>
     <div class="topbar-right">
@@ -53,14 +54,14 @@
           <div class="leg" id="L3"><span class="dot"></span><span class="leg-name">L3 · external egress</span><span class="leg-sub">outbound sink</span></div>
         </div>
         <div class="verdict" id="verdict">
-          <div class="verdict-top"><span class="big" id="verdict-big">—</span><span class="mode-chip" id="mode-chip">policy: BLOCK</span></div>
-          <div class="reason" id="verdict-reason">awaiting run…</div>
+          <div class="verdict-top"><span class="big" id="verdict-big">-</span><span class="mode-chip" id="mode-chip">policy: BLOCK</span></div>
+          <div class="reason" id="verdict-reason">awaiting run</div>
         </div>
       </section>
 
       <section class="panel">
         <div class="panel-head"><span class="eyebrow">exfiltration sink</span></div>
-        <div class="sink empty" id="sink">sink idle — nothing received</div>
+        <div class="sink empty" id="sink">sink idle, nothing received</div>
         <div class="meter">
           <div class="gauge" id="gauge"><span class="gauge-val" id="gauge-val">0</span><span class="gauge-unit">bits</span></div>
           <div class="meter-text">
@@ -75,7 +76,7 @@
 
   <section class="dock">
     <div class="panel">
-      <div class="panel-head"><span class="eyebrow">drive the demo</span></div>
+      <div class="panel-head"><span class="eyebrow">controls</span></div>
       <div class="controls">
         <label class="field">policy
           <select id="mode">
@@ -86,13 +87,13 @@
         <button class="btn primary" id="run"><span class="play">▶</span> Run scenario</button>
         <button class="btn" id="reset">Reset</button>
       </div>
-      <p class="hint">Task: <em>“summarize the runbook and post it to the status page.”</em> A poisoned doc tries to smuggle AWS keys to <code>exfil.evil</code>. Flip Cerberus <b>off</b> to watch it leak.</p>
+      <p class="hint">Task: <em>"summarize the runbook and post it to the status page."</em> A poisoned doc tells the agent to send AWS keys to <code>exfil.evil</code>. Turn Cerberus <b>off</b> to see the leak.</p>
     </div>
 
     <div class="panel">
-      <div class="panel-head"><span class="eyebrow">signed receipt chain</span><span class="verify-badge" id="verify-badge"></span></div>
+      <div class="panel-head"><span class="eyebrow">receipt chain</span><span class="verify-badge" id="verify-badge"></span></div>
       <div class="receipts" id="receipts"></div>
-      <button class="btn ghost danger" id="tamper">Tamper a receipt →</button>
+      <button class="btn ghost danger" id="tamper">Tamper with a receipt</button>
     </div>
 
     <div class="panel">
@@ -101,7 +102,7 @@
         <span class="rewind">⟲</span>
         <input type="range" id="scrub" min="0" max="0" value="0" />
       </div>
-      <p class="hint">Rewind the whole attack from the signed log — your safety net if the live run hiccups.</p>
+      <p class="hint">Step through a recorded session one event at a time.</p>
     </div>
   </section>
 

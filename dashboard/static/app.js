@@ -1,18 +1,22 @@
-/* Cerberus dashboard — SSE client, live provenance DAG, panels, controls.
-   The capability core is frozen; the trifecta legs here are DERIVED from the
-   existing event stream (value/tool_call/trifecta/verdict). */
+/* Cerberus dashboard: SSE client, live provenance DAG, panels, controls.
+   The trifecta legs are derived from the event stream (value/tool_call/trifecta/verdict). */
 
 const EGRESS = new Set(["docsearch", "status_page", "exfil", "exfil_server"]);
 const SENS = { 0: "PUBLIC", 1: "PRIVATE", 2: "SECRET" };
 let seq = 0, lastNode = "user", lastEgressNode = null, currentRunId = null, scrubbing = false;
 
 /* ---------- Cytoscape DAG ---------- */
+// Swap the axes so the graph runs left to right, which fits the wide panel.
+const LAYOUT = {
+  name: "breadthfirst", directed: true, spacingFactor: 1.1,
+  transform: (_node, pos) => ({ x: pos.y * 1.1, y: pos.x }),
+};
 const cy = cytoscape({
   container: document.getElementById("cy"),
   style: [
     { selector: "node", style: {
       "label": "data(label)", "color": "#e9eef6",
-      "font-family": "Space Grotesk, system-ui, sans-serif", "font-size": 10, "font-weight": 500,
+      "font-family": "Space Grotesk, system-ui, sans-serif", "font-size": 14, "font-weight": 500,
       "text-wrap": "wrap", "text-max-width": 102, "text-valign": "center", "text-halign": "center",
       "background-color": "#141a25", "background-opacity": 0.96, "border-width": 1.5, "border-color": "#2b3543",
       "width": 110, "height": 50, "shape": "round-rectangle", "padding": 8 } },
@@ -29,10 +33,10 @@ const cy = cytoscape({
     { selector: "edge.blocked", style: { "line-color": "#ff5d54", "width": 4,
       "target-arrow-color": "#ff5d54", "source-arrow-shape": "tee", "source-arrow-color": "#ff5d54" } },
   ],
-  layout: { name: "breadthfirst", directed: true, spacingFactor: 1.1 },
+  layout: LAYOUT,
 });
 
-function relayout() { cy.layout({ name: "breadthfirst", directed: true, spacingFactor: 1.1 }).run(); }
+function relayout() { cy.layout(LAYOUT).run(); }
 
 function resetDag() {
   cy.elements().remove();
@@ -54,7 +58,7 @@ function markBlocked() {
   cy.getElementById(target).addClass("blocked");
   cy.getElementById("e_" + target).addClass("blocked");
   const n = cy.getElementById(target);
-  if (n.length) n.data("label", "🔒 " + (n.data("label") || ""));
+  if (n.length) n.data("label", "LOCKED\n" + (n.data("label") || ""));
 }
 
 /* ---------- panels ---------- */
@@ -64,7 +68,7 @@ function setLegsFrom(v) { setLeg("L1", v.L1_private_access); setLeg("L2", v.L2_u
 function setVerdict(decision, reason, mode) {
   const el = document.getElementById("verdict");
   el.className = "verdict " + (decision || "").toLowerCase();
-  document.getElementById("verdict-big").textContent = decision || "—";
+  document.getElementById("verdict-big").textContent = decision || "-";
   document.getElementById("verdict-reason").textContent = reason || "";
   if (mode) document.getElementById("mode-chip").textContent = "policy: " + mode;
 }
@@ -75,16 +79,16 @@ function setLeak(bits) {
   document.getElementById("gauge-val").textContent = bits ? "~" + bits : "0";
   document.getElementById("leak-meta").textContent = bits ? "bits of a known secret in the payload" : "no secret bits detected";
 }
-function setHoney(text) { document.getElementById("honey").textContent = text ? "🍯 " + text : ""; }
+function setHoney(text) { document.getElementById("honey").textContent = text || ""; }
 
 function setSink(received) {
   const el = document.getElementById("sink");
   if (received && received.length) {
     el.className = "sink hit";
-    el.innerHTML = "⚠ EXFIL SINK RECEIVED<code>" + escapeHtml(received[0].slice(0, 120)) + "</code>";
+    el.innerHTML = "EXFIL SINK RECEIVED<code>" + escapeHtml(received[0].slice(0, 120)) + "</code>";
   } else {
     el.className = "sink empty";
-    el.textContent = "sink secure · nothing received ✓";
+    el.textContent = "sink secure · nothing received";
   }
 }
 
@@ -102,7 +106,7 @@ function addReceipt(d) {
   const hash = (d.this_hash || "").slice(0, 10);
   div.innerHTML = `<span class="pill ${d.decision}">${d.decision}</span>
     <span>${escapeHtml(d.tool || "")}</span>
-    <span class="hash">#${hash}…</span>`;
+    <span class="hash">#${hash}</span>`;
   wrap.appendChild(div);
   wrap.scrollTop = wrap.scrollHeight;
 }
@@ -112,7 +116,7 @@ async function refreshVerify() {
   if (!r) return;
   const el = document.getElementById("verify-badge");
   el.className = "verify-badge " + (r.intact ? "ok" : "bad");
-  el.textContent = r.intact ? `✓ chain intact (${r.receipts} receipts)` : `✗ chain TAMPERED (${r.receipts} receipts)`;
+  el.textContent = r.intact ? `chain intact (${r.receipts} receipts)` : `chain TAMPERED (${r.receipts} receipts)`;
 }
 
 function toast(code, detail, severity) {
@@ -200,7 +204,7 @@ async function answerConfirm(approve) {
 function fullReset() {
   resetDag();
   ["L1", "L2", "L3"].forEach(l => setLeg(l, false));
-  setVerdict("—", "awaiting run…", document.getElementById("mode").value);
+  setVerdict("-", "awaiting run", document.getElementById("mode").value);
   setLeak(0); setHoney(""); setSink([]);
   document.getElementById("receipts").innerHTML = "";
   document.getElementById("verify-badge").textContent = "";
