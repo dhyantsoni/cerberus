@@ -9,7 +9,7 @@ references:
 tags:
   - attack.persistence
   - attack.t1195
-  - owasp.asi06
+  - owasp.asi04
 logsource:
   product: cerberus
   service: gateway

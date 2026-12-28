@@ -13,4 +13,4 @@ __all__ = [
     "Tracer", "TrifectaState", "Warden", "Mode", "Decision",
     "Gateway", "DownstreamServer", "ToolResult",
 ]
-__version__ = "0.0.1"
+__version__ = "0.1.0"

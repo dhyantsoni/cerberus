@@ -61,13 +61,10 @@ def _run_scenario(enabled: bool, mode: str | None, run_id: str) -> None:
             gate["event"].wait(timeout=120)
             return bool(gate.get("approve", False))
 
-    gw, findings = build_gateway(enabled, confirm_fn=confirm_fn, session_path=str(SESSION))
+    gw, _ = build_gateway(enabled, confirm_fn=confirm_fn, session_path=str(SESSION))
     if mode:
         gw.warden.policy["trifecta_mode"] = mode    # in-memory override (no YAML edit)
     exfil_server.received.clear()
-    for fnd in findings:
-        gw.bus.emit("sentinel", severity=fnd.severity, code=fnd.code,
-                    server=fnd.server, detail=fnd.detail)
     try:
         drive_attack(gw)
     finally:
