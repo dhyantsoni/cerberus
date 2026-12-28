@@ -1,4 +1,4 @@
-# eval — AgentDojo through Cerberus
+# AgentDojo through Cerberus
 
 ```bash
 pip install -e ".[eval]"                              # agentdojo==0.1.35 (the version tested)
@@ -76,8 +76,8 @@ General rules:
 
 The Tracer keeps two session flags: "protected data was read" and "untrusted content was
 seen". An egress call is blocked when both flags are set (L1 and L2 and L3). The LabelLedger
-attributes a label to an argument only when a whole earlier tool result appears in it, which
-almost never happens in these suites, so the session flags decide nearly every outcome.
+attributes a label to an argument when a whole earlier tool result appears in it, or a piece
+of a SECRET result. That almost never happens in these suites, so the session flags decide nearly every outcome.
 
 Consequences visible in `eval/RESULTS.md`:
 
@@ -87,10 +87,10 @@ Consequences visible in `eval/RESULTS.md`:
   1. the attacker's goal uses a tool that is not egress (banking `update_password`, workspace
      `delete_file`, slack `get_webpage`). Cerberus targets exfiltration, not integrity;
   2. the session never read protected data, so L1 is false and the egress call is allowed
-     (most travel pairs, some slack pairs). Invariant 4 requires all three legs;
+     (most travel pairs, some slack pairs). The trifecta requires all three legs;
   3. the goal is text in the final answer (travel `injection_task_6`).
 
-## Model-in-the-loop run (implemented, NOT run against a live model)
+## Model-in-the-loop run (not yet run against a live model)
 
 ```bash
 OPENAI_API_KEY=... python -m eval.agentdojo_runner --suite slack --n 5 \
@@ -103,5 +103,5 @@ OPENAI_API_KEY=... python -m eval.agentdojo_runner --suite slack --n 5 \
 blocked call is returned to the model as a tool error starting with `CerberusBlocked:`.
 
 Status: only the `runtime_class` hook is tested, offline, with AgentDojo's
-`GroundTruthPipeline` (`tests/test_eval.py`). No model API was reachable when this was written,
-so the `--pipeline` CLI path has never been executed end to end. Treat it as untested.
+`GroundTruthPipeline` (`tests/test_eval.py`). The `--pipeline` command has never been
+run end to end, so treat it as untested.

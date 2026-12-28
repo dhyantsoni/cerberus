@@ -1,5 +1,5 @@
 """
-Tool layer for the LLM host loop (WS-B).
+Tool layer for the LLM host loop.
 
 ``build_tool_schemas`` turns the gateway's merged catalog into model-facing tool
 definitions (Anthropic ``tools`` shape: name / description / input_schema).
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from cerberus.gateway import Gateway
 
 # Light parameter hints so a model knows what to pass. Permissive on purpose
-# (additionalProperties) — the gateway, not the schema, is the enforcement point.
+# (additionalProperties): the gateway, not the schema, is the enforcement point.
 _PARAM_HINTS = {
     "read_file": {"path": "path of the file to read"},
     "get_forecast": {"city": "city name"},

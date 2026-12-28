@@ -1,9 +1,8 @@
 """
-Optional LLM attacker (WS-D): ask a model to propose the next attack genome, conditioned
+Optional LLM attacker: ask a model to propose the next attack genome, conditioned
 on the last genome and the verdict Cerberus returned for it.
 
-STATUS: implemented, never run against a live model (no API key in the build
-environment). Every proposal is validated against ``payloads.GENES``; anything invalid,
+STATUS: implemented, not yet run against a live model. Every proposal is validated against ``payloads.GENES``; anything invalid,
 and any API error, falls back to a genetic mutation, so a campaign never depends on the
 model being reachable. The model only proposes; the gateway still decides.
 """

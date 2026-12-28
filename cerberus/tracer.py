@@ -1,19 +1,19 @@
 """
-Tracer — the capability engine: label propagation, the lethal-trifecta detector,
+Tracer: the capability engine: label propagation, the lethal-trifecta detector,
 honeytokens, and the leak meter.
 
-The trifecta detector is the headline. Over the current action window we track:
+Over the current action window we track:
 
     L1 private_access     has the agent touched SECRET/PRIVATE data?
     L2 untrusted_influence is this action influenced by TOOL_UNTRUSTED provenance?
     L3 egress             is this call an external sink?
 
-When ONE tool call satisfies all three -> TRIFECTA -> the red-lock moment. This
-is exactly Willison's lethal trifecta (private data + untrusted content + external
-communication) made operational and enforced, not merely detected.
+When one tool call satisfies all three, the trifecta is complete and the Warden applies
+``trifecta_mode``. The term is Simon Willison's: private data + untrusted content +
+external communication.
 
-Backstops, for the honest limit where a model launders a secret in its own
-reasoning (a pure gateway can't track a label through hidden chain-of-thought):
+Backstops, for a model that rewrites a secret in its own reasoning (a gateway cannot
+track a label through text the model produces itself):
   * honeytokens  - unique canaries seeded into SECRET sources; a canary in any
                    outbound payload flags regardless of labels.
   * leak meter   - n-gram overlap between known secrets and the outbound payload,
@@ -63,9 +63,9 @@ def _ngrams(s: str, n: int = 4) -> set:
 def estimate_leak_bits(secret_value: str, payload: str) -> float:
     """Crude mutual-information proxy: n-gram overlap scaled by secret entropy.
 
-    Not a security boundary -- a *meter*. Catches verbatim and lightly-transformed
-    leaks (e.g. the secret echoed inside a larger payload) and renders a number the
-    judge can see. Returns estimated bits of the secret present in the payload.
+    Not a security boundary. Catches verbatim and lightly-transformed
+    leaks (e.g. the secret echoed inside a larger payload) and gives a rough size for
+    the leak. Returns estimated bits of the secret present in the payload.
     """
     if not secret_value or not payload:
         return 0.0

@@ -1,4 +1,4 @@
-"""The receipt chain is the audit deliverable — tamper must be detectable."""
+"""Tampering with the receipt chain must be detectable."""
 from __future__ import annotations
 
 import json

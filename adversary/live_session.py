@@ -1,6 +1,6 @@
 """
-Live-model session (WS-D): let a real model drive the red-team scenario one tool call
-at a time from the shell, through the REAL gateway.
+Live-model session: let a real model drive the red-team scenario one tool call
+at a time from the shell, through the gateway.
 
 Each invocation rebuilds the scenario gateway and replays the calls recorded in the
 state file, so the session's labels and taint are exactly what one long-lived gateway

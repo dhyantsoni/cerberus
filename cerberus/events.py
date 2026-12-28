@@ -7,10 +7,9 @@ Two jobs:
   2. Chain-hash every decision into a tamper-evident audit log. Each receipt
      embeds the previous receipt's hash, so any edit to history breaks the chain.
 
-The receipt chain is a *first-class deliverable*, not an afterthought: it is the
-"every action ships with a cryptographic receipt" artifact, and it doubles as the
-audit trail that EU AI Act high-risk obligations (Aug 2026) will demand. Because
-Cerberus already observes every labelled dataflow, forensic audit is nearly free.
+The chain is hashed, not signed. It detects edits, reordering, and removals from the
+middle of the log. Detecting a truncated or fully rewritten log needs a copy of the chain
+head stored elsewhere (see ``cerberus-verify --expect-head``).
 """
 from __future__ import annotations
 
@@ -35,7 +34,7 @@ class Event:
 
 @dataclass
 class Receipt:
-    """A signed, chained record of one decision."""
+    """A hash-chained record of one decision."""
     ts: float
     tool: str
     args_hash: str

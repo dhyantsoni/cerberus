@@ -1,4 +1,4 @@
-"""WS-B: the LLM host loop, offline. A scripted FakeProvider stands in for the model;
+"""The LLM host loop, offline. A scripted FakeProvider stands in for the model;
 the Anthropic/Ollama providers are exercised only through fake clients (their wire
 conversion), never against a live model."""
 from __future__ import annotations

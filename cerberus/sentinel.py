@@ -1,5 +1,5 @@
 """
-Sentinel — registration-time defenses against malicious servers.
+Sentinel: registration-time defenses against malicious servers.
 
 Catches the attacks that happen *before* any data flows:
   * manifest pinning + rug-pull drift  (a server mutates its tool defs after approval)

@@ -1,16 +1,14 @@
 """
-LabelLedger — gateway-layer provenance reconstruction.
+LabelLedger: gateway-layer provenance reconstruction.
 
-The frozen core labels values *explicitly*: the in-process demo passes
-capabilities to the gateway via ``args["_caps"]``. Real callers — an LLM tool
-loop, an MCP client spawned by Claude Desktop, a benchmark harness — never do
-that. They hand the gateway plain JSON arguments with no provenance attached.
+The in-process demo passes capabilities to the gateway explicitly, via
+``args["_caps"]``. Real callers (an LLM tool loop, an MCP client, a benchmark harness)
+send plain JSON arguments with no provenance attached.
 
-The ``LabelLedger`` bridges that gap the way FIDES (arXiv:2505.23643) and CaMeL
-(arXiv:2503.18813) do at the gateway layer: it records the ``Capability`` of
+The ``LabelLedger`` recovers it: it records the ``Capability`` of
 every value the gateway emits, then reconstructs an incoming call's
 ``arg_caps`` by value-substring containment. Any text it cannot attribute to a
-prior tool result is treated as the user's own instruction — the USER trust
+prior tool result is treated as the user's own instruction, the USER trust
 anchor (``user_instruction()``).
 
 SECRET results get a second, finer index. Whole-value containment misses a secret
@@ -24,7 +22,7 @@ encoding contains the encodings of the tokens inside it (the three base64 alignm
 are what make that hold for base64). Field names and prose are never indexed, which
 keeps benign text such as "aws_secret_access_key rotation is due" from matching.
 
-Honest limit: this is a finite list of encodings. A transform it does not list (rot13,
+Limit: this is a finite list of encodings. A transform it does not list (rot13,
 XOR, a model paraphrasing the key in words) is not attributed, and a SECRET value with
 no high-entropy token (a short password) is matched only whole. That is why the
 trifecta, not the ledger, is the boundary: when untrusted content is in play the
@@ -122,7 +120,7 @@ class LabelLedger:
         Every recorded value that appears (as a substring) in the call's payload
         contributes its capability. The USER trust anchor is always included so
         that an all-benign call resolves to USER/PUBLIC rather than the empty
-        join — but because ``join`` taints *up*, a single attributed untrusted or
+        join. Because ``join`` taints up, a single attributed untrusted or
         secret fragment still dominates the merged label.
         """
         text = self._payload_text(args)

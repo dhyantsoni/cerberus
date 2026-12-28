@@ -1,4 +1,4 @@
-"""End-to-end: OFF leaks, ON blocks — for both the scripted path and a real
+"""End-to-end: OFF leaks, ON blocks, for both the scripted path and a real
 (no-_caps) caller driven through the LabelLedger."""
 from __future__ import annotations
 

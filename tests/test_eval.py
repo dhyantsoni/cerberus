@@ -1,4 +1,4 @@
-"""WS-C: AgentDojo ground-truth replay through Cerberus. Offline and deterministic.
+"""AgentDojo ground-truth replay through Cerberus. Offline and deterministic.
 Skips cleanly when agentdojo (the optional ``[eval]`` extra) is not installed."""
 from __future__ import annotations
 

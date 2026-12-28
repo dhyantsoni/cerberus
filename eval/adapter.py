@@ -1,5 +1,5 @@
 """
-AgentDojo adapter — makes Cerberus the tool layer of an AgentDojo task suite.
+AgentDojo adapter: makes Cerberus the tool layer of an AgentDojo task suite.
 
 ``CerberusRuntime`` subclasses AgentDojo's ``FunctionsRuntime`` and overrides
 ``run_function`` so that every tool call goes through ``Gateway.handle_call``. The

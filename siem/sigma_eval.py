@@ -1,6 +1,5 @@
-"""A tiny Sigma-format matcher — just enough to evaluate the rules in siem/rules/
-in-process. Rules stay standard Sigma YAML (portable to any real backend); we only
-implement the subset the agent-abuse detections need: field/list equality, a few
+"""A small Sigma-format matcher for the rules in siem/rules/. It implements only the
+subset those rules use: field/list equality, a few
 modifiers (contains/gte/lte/gt/in/exists), and condition over named selections
 (``sel``, ``sel1 and sel2``, ``sel1 or sel2``) plus a ``| count() >= N`` aggregator.
 """

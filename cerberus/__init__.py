@@ -1,4 +1,4 @@
-"""Cerberus — a runtime reference monitor for AI agents."""
+"""Cerberus: a runtime reference monitor for AI agents."""
 
 from .labels import Capability, Provenance, Sensitivity
 from .events import EventBus

@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cerberus-gateway"
 version = "0.1.0"
-description = "Runtime reference monitor that makes prompt-injection data exfiltration (the lethal trifecta) structurally impossible via capability-label dataflow tracking + a signed audit trail."
+description = "MCP security gateway that tracks data flow and blocks prompt-injection exfiltration by AI agents."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+authors = [{ name = "Dhyan Soni", email = "dhyantsoni@gmail.com" }, { name = "Shourya" }]
 # Core: the gateway + capability engine run on just these.
 dependencies = [
     "pyyaml>=6.0",
@@ -16,18 +17,21 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-host = ["anthropic>=0.40"]            # live LLM host loop (WS-B); demo runs scripted without it
-mcp = ["mcp>=1.2,<2"]                # real MCP transport (WS-A); mcp 2.x removed the
+host = ["anthropic>=0.40"]            # model-driven host loop; the demo runs without it
+mcp = ["mcp>=1.2,<2"]                # MCP transport; mcp 2.x removed the
                                       # decorator-style lowlevel Server API this code uses
 dashboard = ["fastapi>=0.110", "uvicorn>=0.29"]
-redteam = ["matplotlib"]               # only for the red-team PNG (WS-D); not in `all`
-eval = ["agentdojo==0.1.35"]          # AgentDojo harness (WS-C), version tested; not in `all`
-test = ["pytest>=8", "pytest-cov", "ruff"]
+redteam = ["matplotlib"]               # only for the red-team chart; not in `all`
+eval = ["agentdojo==0.1.35"]          # version tested; not in `all`
+test = ["pytest>=8", "pytest-cov", "ruff", "httpx"]
 all = ["cerberus-gateway[host,mcp,dashboard,test]"]
 
 [project.scripts]
 cerberus-demo = "host.agent:main"
 cerberus-verify = "cerberus.cli:main"
+
+[project.urls]
+Repository = "https://github.com/dhyantsoni/cerberus"
 
 [tool.setuptools]
 packages = ["cerberus", "host", "servers"]

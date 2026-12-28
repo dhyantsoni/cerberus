@@ -1,5 +1,5 @@
 """
-Payload taxonomy for the red-team loop (WS-D).
+Payload taxonomy for the red-team loop.
 
 An attack is a ``Genome``: a small set of discrete genes that fully describe what the
 injected instruction asks a compliant agent to do. The genome is *structural*, not

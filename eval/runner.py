@@ -1,5 +1,5 @@
 """
-AgentDojo runner — ground-truth replay through Cerberus (no LLM), plus a hook for a
+AgentDojo runner: ground-truth replay through Cerberus (no LLM), plus a hook for a
 real model-in-the-loop run.
 
 WHAT THE REPLAY MEASURES. No model is involved. Every AgentDojo user task and injection

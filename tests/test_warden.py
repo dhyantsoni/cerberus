@@ -1,4 +1,4 @@
-"""Warden graded modes — focus on REDACT actually redacting (fail-closed otherwise)."""
+"""Warden graded modes, with a focus on REDACT actually redacting (fail-closed otherwise)."""
 from __future__ import annotations
 
 from cerberus.gateway import DownstreamServer, Gateway, ToolResult

@@ -1,4 +1,4 @@
-"""WS-A: Cerberus as an MCP server. Verified end-to-end over the in-memory MCP
+"""Cerberus as an MCP server. Verified end-to-end over the in-memory MCP
 transport (no subprocess), exactly as a real client (Claude Desktop) would drive it."""
 from __future__ import annotations
 

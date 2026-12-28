@@ -1,4 +1,4 @@
-"""WS-A: the external-attach path. RemoteMCPServer presents a real async MCP
+"""The external-attach path. RemoteMCPServer presents a real async MCP
 ClientSession as the sync session Gateway.register_remote needs. Verified over the
 in-memory transport against a trivial downstream server."""
 from __future__ import annotations
